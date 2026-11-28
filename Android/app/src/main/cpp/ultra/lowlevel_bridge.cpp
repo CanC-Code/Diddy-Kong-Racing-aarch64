@@ -255,6 +255,35 @@ void* bka_lookup_full_addr_mapping_internal(uint64_t fullAddr) {
 
 // C-compatible wrappers for linker_stubs.c
 extern "C" {
+static constexpr size_t BKA_MTX_RING_SIZE = 256;
+static void* s_mtxRing[BKA_MTX_RING_SIZE];
+static size_t s_mtxRingCount = 0;
+
+extern "C" void bka_record_mtx_buf_c(void *ptr) {
+    if (!ptr) return;
+    for (size_t i = s_mtxRingCount; i-- > 0 && (s_mtxRingCount - i) <= BKA_MTX_RING_SIZE; ) {
+        if (s_mtxRing[i % BKA_MTX_RING_SIZE] == ptr) return;
+    }
+    s_mtxRing[s_mtxRingCount % BKA_MTX_RING_SIZE] = ptr;
+    s_mtxRingCount++;
+}
+
+static bool is_address_readable(void* ptr);
+
+extern "C" void* bka_lookup_mtx_by_low_bits(uint32_t w1) {
+    if (w1 == 0) return nullptr;
+    uint32_t mask20 = w1 & 0x000FFFFFu;
+    size_t limit = s_mtxRingCount < BKA_MTX_RING_SIZE ? s_mtxRingCount : BKA_MTX_RING_SIZE;
+    for (size_t j = 0; j < limit; j++) {
+        size_t idx = (s_mtxRingCount - 1 - j) % BKA_MTX_RING_SIZE;
+        void *p = s_mtxRing[idx];
+        uintptr_t up = (uintptr_t)p;
+        if (!up || !is_address_readable(p) || !is_address_readable((void*)(up + 63))) continue;
+        if (((uint32_t)up & 0x000FFFFFu) == mask20) return p;
+    }
+    return nullptr;
+}
+
 void bka_add_addr_mapping_c(uint32_t key, void *ptr) {
     if ((key & 0xFF000000u) == 0xFF000000u) {
         static int s_susp = 0;

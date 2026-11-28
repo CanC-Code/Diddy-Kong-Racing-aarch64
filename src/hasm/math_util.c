@@ -218,7 +218,10 @@ void mtxf_to_mtx(MtxF *mf, Mtx *m) {
     }
 
     { extern void bka_add_addr_mapping_c(uint32_t key, void *ptr);
-      bka_add_addr_mapping_c((uint32_t)(uintptr_t)m, m);
+      uint32_t _mlow = (uint32_t)(uintptr_t)m;
+      bka_add_addr_mapping_c(_mlow, m);
+      bka_add_addr_mapping_c(_mlow - 0x80000000u, m);
+      { extern void bka_record_mtx_buf_c(void *ptr); bka_record_mtx_buf_c(m); }
       extern int __android_log_print(int, const char*, const char*, ...);
       static int _pk = 0;
       if (_pk++ < 20) {

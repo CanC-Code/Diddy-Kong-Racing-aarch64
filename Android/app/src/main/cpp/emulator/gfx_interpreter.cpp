@@ -3612,6 +3612,8 @@ static void bka_recompute_matrices(void) {
 #define G_MTX_PUSH        0x04
 #endif
 
+extern "C" void* bka_lookup_mtx_by_low_bits(uint32_t w1);
+
 static void Cmd_Mtx(GfxCommand cmd) {
     { static int _beacon = 0; if (_beacon++ == 0)
         __android_log_print(ANDROID_LOG_ERROR, "BKA-BUILD",
@@ -3634,6 +3636,9 @@ static void Cmd_Mtx(GfxCommand cmd) {
         if (!src) {
             src = ptd_resolve_truncated(cmd.w1);
             if (!src) src = ptd_resolve_truncated(__builtin_bswap32(cmd.w1));
+        }
+        if (!src) {
+            src = bka_lookup_mtx_by_low_bits(cmd.w1);
         }
         if (!src) {
             static const uint64_t _pfx[] = {
