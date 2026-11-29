@@ -3673,7 +3673,12 @@ static void Cmd_Mtx(GfxCommand cmd) {
             for (int _mi = 0; _mi < 4; _mi++)
                 for (int _mj = 0; _mj < 4; _mj++)
                     _nz_sum += fabsf(_cand_mtx[_mi][_mj]);
-            if (_nz_sum > 1e-5f) {
+            bool _sane_mtx = (_nz_sum > 1e-5f) &&
+                             (fabsf(_cand_mtx[0][0]) <= 32.0f) &&
+                             (fabsf(_cand_mtx[1][1]) <= 32.0f) &&
+                             (fabsf(_cand_mtx[2][2]) <= 32.0f) &&
+                             (fabsf(_cand_mtx[3][3]) <= 32.0f);
+            if (_sane_mtx) {
                 for (int _mi = 0; _mi < 4; _mi++)
                     for (int _mj = 0; _mj < 4; _mj++)
                         s_dkrMvpSlots[dkr_slot][_mi][_mj] = _cand_mtx[_mi][_mj];

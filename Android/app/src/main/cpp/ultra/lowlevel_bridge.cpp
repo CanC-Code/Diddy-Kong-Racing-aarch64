@@ -270,16 +270,35 @@ extern "C" void bka_record_mtx_buf_c(void *ptr) {
 
 static bool is_address_readable(void* ptr);
 
+static inline bool bka_is_valid_mtx_bytes(const void *p) {
+    const uint8_t *b = (const uint8_t*)p;
+    int16_t int_j1 = (int16_t)(b[0] | (b[1] << 8));
+    int16_t int_j0 = (int16_t)(b[2] | (b[3] << 8));
+    return (int_j0 >= -16 && int_j0 <= 16) && (int_j1 >= -16 && int_j1 <= 16);
+}
+
 extern "C" void* bka_lookup_mtx_by_low_bits(uint32_t w1) {
     if (w1 == 0) return nullptr;
-    uint32_t mask20 = w1 & 0x000FFFFFu;
     size_t limit = s_mtxRingCount < BKA_MTX_RING_SIZE ? s_mtxRingCount : BKA_MTX_RING_SIZE;
+    // Pass 1: exact low32 or KSEG0-adjusted low32 match with valid Mtx header
     for (size_t j = 0; j < limit; j++) {
         size_t idx = (s_mtxRingCount - 1 - j) % BKA_MTX_RING_SIZE;
         void *p = s_mtxRing[idx];
         uintptr_t up = (uintptr_t)p;
         if (!up || !is_address_readable(p) || !is_address_readable((void*)(up + 63))) continue;
-        if (((uint32_t)up & 0x000FFFFFu) == mask20) return p;
+        if (!bka_is_valid_mtx_bytes(p)) continue;
+        uint32_t lo = (uint32_t)up;
+        if (lo == w1 || (lo - 0x80000000u) == w1 || (lo + 0x80000000u) == w1) return p;
+    }
+    // Pass 2: low-24-bit match with valid Mtx header
+    uint32_t mask24 = w1 & 0x00FFFFFFu;
+    for (size_t j = 0; j < limit; j++) {
+        size_t idx = (s_mtxRingCount - 1 - j) % BKA_MTX_RING_SIZE;
+        void *p = s_mtxRing[idx];
+        uintptr_t up = (uintptr_t)p;
+        if (!up || !is_address_readable(p) || !is_address_readable((void*)(up + 63))) continue;
+        if (!bka_is_valid_mtx_bytes(p)) continue;
+        if (((uint32_t)up & 0x00FFFFFFu) == mask24) return p;
     }
     return nullptr;
 }
