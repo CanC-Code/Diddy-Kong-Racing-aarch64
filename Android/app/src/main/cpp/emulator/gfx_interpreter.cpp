@@ -3642,15 +3642,27 @@ static void Cmd_Mtx(GfxCommand cmd) {
         }
         if (!src) {
             static const uint64_t _pfx[] = {
-                0x7000000000ULL, 0x7700000000ULL,
-                0x7B00000000ULL, 0x7D00000000ULL, 0x7E00000000ULL,
+                0x7000000000ULL, 0x7700000000ULL, 0x7800000000ULL,
+                0x7900000000ULL, 0x7A00000000ULL, 0x7B00000000ULL,
+                0x7C00000000ULL, 0x7D00000000ULL, 0x7E00000000ULL,
                 0x7F00000000ULL, 0ULL,
             };
-            for (int _i = 0; _i < (int)(sizeof(_pfx)/sizeof(_pfx[0])); _i++) {
-                uint64_t _cand = _pfx[_i] | (uint64_t)cmd.w1;
-                if (bka_is_readable((void*)_cand) &&
-                    bka_is_readable((void*)((const uint8_t*)_cand + 63))) {
-                    src = (void*)_cand; break;
+            for (int _i = 0; _i < (int)(sizeof(_pfx)/sizeof(_pfx[0])) && !src; _i++) {
+                uint64_t _bases[2] = {
+                    _pfx[_i] | (uint64_t)cmd.w1,
+                    _pfx[_i] | (uint64_t)(cmd.w1 | 0x80000000u)
+                };
+                for (int _b = 0; _b < 2; _b++) {
+                    uint64_t _cand = _bases[_b];
+                    if (bka_is_readable((void*)_cand) &&
+                        bka_is_readable((void*)((const uint8_t*)_cand + 63))) {
+                        const uint8_t *_cb = (const uint8_t*)_cand;
+                        int16_t _i1 = (int16_t)(_cb[0] | (_cb[1] << 8));
+                        int16_t _i0 = (int16_t)(_cb[2] | (_cb[3] << 8));
+                        if (_i0 >= -16 && _i0 <= 16 && _i1 >= -16 && _i1 <= 16) {
+                            src = (void*)_cand; break;
+                        }
+                    }
                 }
             }
         }

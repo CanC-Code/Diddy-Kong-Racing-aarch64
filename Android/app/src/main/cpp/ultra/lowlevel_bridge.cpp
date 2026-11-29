@@ -288,7 +288,9 @@ extern "C" void* bka_lookup_mtx_by_low_bits(uint32_t w1) {
         if (!up || !is_address_readable(p) || !is_address_readable((void*)(up + 63))) continue;
         if (!bka_is_valid_mtx_bytes(p)) continue;
         uint32_t lo = (uint32_t)up;
-        if (lo == w1 || (lo - 0x80000000u) == w1 || (lo + 0x80000000u) == w1) return p;
+        uint32_t lo31 = lo & 0x7FFFFFFFu;
+        uint32_t w31  = w1 & 0x7FFFFFFFu;
+        if (lo == w1 || lo31 == w31) return p;
     }
     // Pass 2: low-24-bit match with valid Mtx header
     uint32_t mask24 = w1 & 0x00FFFFFFu;
@@ -298,7 +300,8 @@ extern "C" void* bka_lookup_mtx_by_low_bits(uint32_t w1) {
         uintptr_t up = (uintptr_t)p;
         if (!up || !is_address_readable(p) || !is_address_readable((void*)(up + 63))) continue;
         if (!bka_is_valid_mtx_bytes(p)) continue;
-        if (((uint32_t)up & 0x00FFFFFFu) == mask24) return p;
+        uint32_t up24 = (uint32_t)up & 0x00FFFFFFu;
+        if (up24 == mask24 || ((up24 + 0x80u) & 0x00FFFFFFu) == mask24) return p;
     }
     return nullptr;
 }
