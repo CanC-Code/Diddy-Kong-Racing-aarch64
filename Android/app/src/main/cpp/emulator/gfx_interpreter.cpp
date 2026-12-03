@@ -5065,7 +5065,11 @@ if (!g_walker_recover_installed) {
     size_t stack_stride[64];
     uintptr_t stack_dl_base[64];
     int stack_enc[64];          /* per-frame: 0=unknown, 1=LE, 2=BE */
-    int cur_dl_enc = 0;         /* revert E1: unknown, will be probed */
+    /* Top-level task DL (depth == 0) is always built in native little-endian
+     * by the ARM64 C gbi macros (e.g. gSPSegment -> w0=0xBC000006, stored as
+     * 06 00 00 BC). Probing at depth 0 misclassifies 0xBC000006 as BE G_DL
+     * (0x060000BC) and jumps to 0x00000080. Sub-DLs still probe at G_DL. */
+    int cur_dl_enc = 1;
     bool s_seen_gdl_at_depth0 = false;   /* Fix Q: wrapper detection */
     bool s_just_popped = false;          /* Fix R: set by G_ENDDL pop, cleared on dispatch */
     uintptr_t visited_dl_addrs[256];
