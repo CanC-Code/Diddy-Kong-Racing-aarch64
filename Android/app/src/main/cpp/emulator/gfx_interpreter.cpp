@@ -3648,18 +3648,20 @@ static void Cmd_Mtx(GfxCommand cmd) {
                 0x7F00000000ULL, 0ULL,
             };
             for (int _i = 0; _i < (int)(sizeof(_pfx)/sizeof(_pfx[0])) && !src; _i++) {
-                uint64_t _bases[2] = {
-                    _pfx[_i] | (uint64_t)cmd.w1,
-                    _pfx[_i] | (uint64_t)(cmd.w1 | 0x80000000u)
-                };
-                for (int _b = 0; _b < 2; _b++) {
+                uint64_t _hi = _pfx[_i] | (uint64_t)(cmd.w1 | 0x80000000u);
+                uint64_t _lo = _pfx[_i] | (uint64_t)cmd.w1;
+                uint64_t _bases[4] = { _hi, _hi - 0x40ULL, _lo, _lo - 0x40ULL };
+                for (int _b = 0; _b < 4; _b++) {
                     uint64_t _cand = _bases[_b];
                     if (bka_is_readable((void*)_cand) &&
                         bka_is_readable((void*)((const uint8_t*)_cand + 63))) {
                         const uint8_t *_cb = (const uint8_t*)_cand;
                         int16_t _i1 = (int16_t)(_cb[0] | (_cb[1] << 8));
                         int16_t _i0 = (int16_t)(_cb[2] | (_cb[3] << 8));
-                        if (_i0 >= -16 && _i0 <= 16 && _i1 >= -16 && _i1 <= 16) {
+                        uint32_t _any = 0;
+                        for (int _k = 0; _k < 32; _k += 4)
+                            _any |= *(const uint32_t*)(_cb + _k);
+                        if (_any != 0 && _i0 >= -16 && _i0 <= 16 && _i1 >= -16 && _i1 <= 16) {
                             src = (void*)_cand; break;
                         }
                     }
