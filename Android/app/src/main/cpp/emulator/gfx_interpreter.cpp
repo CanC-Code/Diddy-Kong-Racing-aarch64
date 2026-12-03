@@ -3690,17 +3690,38 @@ static void Cmd_Mtx(GfxCommand cmd) {
                     _rb[32],_rb[33],_rb[34],_rb[35], _rb[36],_rb[37],_rb[38],_rb[39]);
               }
             }
+            auto _try_load_cand = [](const void* p, BKMatrix* out_m) -> bool {
+                if (!p || !bka_is_readable(p) || !bka_is_readable((const uint8_t*)p + 63))
+                    return false;
+                Matrix_LoadFromN64(out_m, p);
+                float nz = 0.0f;
+                for (int mi = 0; mi < 4; mi++)
+                    for (int mj = 0; mj < 4; mj++)
+                        nz += fabsf((*out_m)[mi][mj]);
+                return (nz > 1e-5f) &&
+                       (fabsf((*out_m)[0][0]) <= 32.0f) &&
+                       (fabsf((*out_m)[1][1]) <= 32.0f) &&
+                       (fabsf((*out_m)[2][2]) <= 32.0f) &&
+                       (fabsf((*out_m)[3][3]) <= 32.0f);
+            };
             BKMatrix _cand_mtx;
-            Matrix_LoadFromN64(&_cand_mtx, src);
-            float _nz_sum = 0.0f;
-            for (int _mi = 0; _mi < 4; _mi++)
-                for (int _mj = 0; _mj < 4; _mj++)
-                    _nz_sum += fabsf(_cand_mtx[_mi][_mj]);
-            bool _sane_mtx = (_nz_sum > 1e-5f) &&
-                             (fabsf(_cand_mtx[0][0]) <= 32.0f) &&
-                             (fabsf(_cand_mtx[1][1]) <= 32.0f) &&
-                             (fabsf(_cand_mtx[2][2]) <= 32.0f) &&
-                             (fabsf(_cand_mtx[3][3]) <= 32.0f);
+            bool _sane_mtx = _try_load_cand(src, &_cand_mtx);
+            if (!_sane_mtx) {
+                /* DKR camera.c uses gSPMatrixDKR(..., (*mtx)++, ...) which passes the
+                 * post-increment pointer (+0x40, often pointing to a zeroed Mtx).
+                 * Check src - 0x40 and the Mtx ring buffer before giving up. */
+                const void* _prev = (const uint8_t*)src - 0x40;
+                if (_try_load_cand(_prev, &_cand_mtx)) {
+                    src = (void*)_prev;
+                    _sane_mtx = true;
+                } else {
+                    void* _ring_src = bka_lookup_mtx_by_low_bits(cmd.w1);
+                    if (_ring_src && _ring_src != src && _try_load_cand(_ring_src, &_cand_mtx)) {
+                        src = _ring_src;
+                        _sane_mtx = true;
+                    }
+                }
+            }
             if (_sane_mtx) {
                 for (int _mi = 0; _mi < 4; _mi++)
                     for (int _mj = 0; _mj < 4; _mj++)
@@ -3708,10 +3729,11 @@ static void Cmd_Mtx(GfxCommand cmd) {
                 s_dkrActiveSlot = dkr_slot;
                 bka_recompute_matrices();
             }
-            static int _sl = 0; if (_sl++ < 12)
+            static int _sl = 0; if (_sl++ < 20)
                 __android_log_print(ANDROID_LOG_ERROR, "BKA-MTX2",
-                    "slot=%d src=%p mvp00=%.4f mvp11=%.4f mvp22=%.4f mvp32=%.2f active=%d",
-                    dkr_slot, src,
+                    "slot=%d sane=%d src=%p cand=(%.4f,%.4f,%.4f,%.2f,%.2f) mvp=(%.4f,%.4f,%.4f,%.2f) active=%d",
+                    dkr_slot, (int)_sane_mtx, src,
+                    _cand_mtx[0][0], _cand_mtx[1][1], _cand_mtx[2][2], _cand_mtx[3][2], _cand_mtx[3][3],
                     s_dkrMvpSlots[dkr_slot][0][0], s_dkrMvpSlots[dkr_slot][1][1],
                     s_dkrMvpSlots[dkr_slot][2][2], s_dkrMvpSlots[dkr_slot][3][2],
                     s_dkrActiveSlot);
