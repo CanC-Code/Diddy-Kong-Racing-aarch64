@@ -3709,7 +3709,7 @@ static void Cmd_Mtx(GfxCommand cmd) {
                        (fabsf((*out_m)[0][0]) <= 32.0f) &&
                        (fabsf((*out_m)[1][1]) <= 32.0f) &&
                        (fabsf((*out_m)[2][2]) <= 32.0f) &&
-                       (fabsf((*out_m)[3][3]) <= 2.0f);
+                       (fabsf((*out_m)[3][3]) <= 100000.0f);
             };
             BKMatrix _cand_mtx;
             bool _sane_mtx = _try_load_cand(src, &_cand_mtx);
