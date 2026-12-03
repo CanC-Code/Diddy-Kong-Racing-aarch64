@@ -256,7 +256,7 @@ void _guRotateF(float m[4][4], float a, float x, float y, float z) {
 
 void _guTranslateF(float m[4][4], float x, float y, float z) {
     for (int i=0;i<4;i++) for (int j=0;j<4;j++) m[i][j]=(i==j)?1.0f:0.0f;
-    m[0][3]=x; m[1][3]=y; m[2][3]=z;
+    m[3][0]=x; m[3][1]=y; m[3][2]=z;
 }
 /* guTranslate: defined in linker_stubs.c — do not redefine here. */
 
@@ -269,8 +269,8 @@ void guPerspectiveF(float mf[4][4], u16 *perspNorm, float fovy,
     mf[0][0] = cot / aspect;
     mf[1][1] = cot;
     mf[2][2] = (near_ + far_) / (near_ - far_);
-    mf[2][3] = 2.0f * near_ * far_ / (near_ - far_);
-    mf[3][2] = -1.0f;
+    mf[2][3] = -1.0f;
+    mf[3][2] = 2.0f * near_ * far_ / (near_ - far_);
     mf[3][3] = 0.0f;
     if (perspNorm) {
         float c = (near_ * far_) / (near_ + far_) * scale;
