@@ -3622,6 +3622,7 @@ static void bka_recompute_matrices(void) {
 #endif
 
 extern "C" void* bka_lookup_mtx_by_low_bits(uint32_t w1);
+extern "C" int bka_lookup_mtx_snapshot_c(uint32_t w1, void *out64);
 
 static void Cmd_Mtx(GfxCommand cmd) {
     { static int _beacon = 0; if (_beacon++ == 0)
@@ -3721,10 +3722,15 @@ static void Cmd_Mtx(GfxCommand cmd) {
                     src = (void*)_prev;
                     _sane_mtx = true;
                 } else {
-                    void* _ring_src = bka_lookup_mtx_by_low_bits(cmd.w1);
-                    if (_ring_src && _ring_src != src && _try_load_cand(_ring_src, &_cand_mtx)) {
-                        src = _ring_src;
+                    uint8_t _snap64[64];
+                    if (bka_lookup_mtx_snapshot_c(cmd.w1, _snap64) && _try_load_cand(_snap64, &_cand_mtx)) {
                         _sane_mtx = true;
+                    } else {
+                        void* _ring_src = bka_lookup_mtx_by_low_bits(cmd.w1);
+                        if (_ring_src && _ring_src != src && _try_load_cand(_ring_src, &_cand_mtx)) {
+                            src = _ring_src;
+                            _sane_mtx = true;
+                        }
                     }
                 }
             }

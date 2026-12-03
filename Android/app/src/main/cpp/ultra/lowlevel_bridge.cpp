@@ -255,17 +255,45 @@ void* bka_lookup_full_addr_mapping_internal(uint64_t fullAddr) {
 
 // C-compatible wrappers for linker_stubs.c
 extern "C" {
-static constexpr size_t BKA_MTX_RING_SIZE = 256;
+static constexpr size_t BKA_MTX_RING_SIZE = 512;
 static void* s_mtxRing[BKA_MTX_RING_SIZE];
+static uint8_t s_mtxSnap[BKA_MTX_RING_SIZE][64];
 static size_t s_mtxRingCount = 0;
 
 extern "C" void bka_record_mtx_buf_c(void *ptr) {
     if (!ptr) return;
-    for (size_t i = s_mtxRingCount; i-- > 0 && (s_mtxRingCount - i) <= BKA_MTX_RING_SIZE; ) {
-        if (s_mtxRing[i % BKA_MTX_RING_SIZE] == ptr) return;
-    }
-    s_mtxRing[s_mtxRingCount % BKA_MTX_RING_SIZE] = ptr;
+    size_t slot = s_mtxRingCount % BKA_MTX_RING_SIZE;
+    s_mtxRing[slot] = ptr;
+    memcpy(s_mtxSnap[slot], ptr, 64);
     s_mtxRingCount++;
+}
+
+extern "C" int bka_lookup_mtx_snapshot_c(uint32_t w1, void *out64) {
+    if (w1 == 0 || !out64) return 0;
+    size_t limit = s_mtxRingCount < BKA_MTX_RING_SIZE ? s_mtxRingCount : BKA_MTX_RING_SIZE;
+    uint32_t w31 = w1 & 0x7FFFFFFFu;
+    uint32_t mask24 = w1 & 0x00FFFFFFu;
+    for (size_t j = 0; j < limit; j++) {
+        size_t idx = (s_mtxRingCount - 1 - j) % BKA_MTX_RING_SIZE;
+        uintptr_t up = (uintptr_t)s_mtxRing[idx];
+        if (!up) continue;
+        uint32_t lo = (uint32_t)up;
+        if (lo == w1 || (lo & 0x7FFFFFFFu) == w31) {
+            memcpy(out64, s_mtxSnap[idx], 64);
+            return 1;
+        }
+    }
+    for (size_t j = 0; j < limit; j++) {
+        size_t idx = (s_mtxRingCount - 1 - j) % BKA_MTX_RING_SIZE;
+        uintptr_t up = (uintptr_t)s_mtxRing[idx];
+        if (!up) continue;
+        uint32_t up24 = (uint32_t)up & 0x00FFFFFFu;
+        if (up24 == mask24 || ((up24 + 0x40u) & 0x00FFFFFFu) == mask24) {
+            memcpy(out64, s_mtxSnap[idx], 64);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static bool is_address_readable(void* ptr);
