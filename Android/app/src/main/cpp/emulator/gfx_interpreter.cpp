@@ -5374,7 +5374,7 @@ if (!g_walker_recover_installed) {
          * because 0x06 is a valid opcode.  Detect the pattern directly:
          * if LE yields op=0x06 and BE yields a valid non-G_DL opcode,
          * the byte order is wrong.  Prefer BE. */
-        if (opcode == 0x06 && cur_dl_enc == 1) {
+        if (depth > 0 && opcode == 0x06 && cur_dl_enc == 1) {
             uint32_t bw0 = __builtin_bswap32(c.w0);
             uint8_t bop = (uint8_t)(bw0 >> 24);
             if (bop != 0x06 && bka_is_f3dex_opcode(bop)) {
@@ -5443,7 +5443,7 @@ if (!g_walker_recover_installed) {
                      * from the encoding probe to keep LE/BE disambiguation clean. */
         if (opcode == 0x00 || bka_is_f3dex_opcode(opcode)) {
             unknown_opcode_run = 0;
-        } else {
+        } else if (depth > 0) {
             uint32_t flipped_w0 = __builtin_bswap32(c.w0);
             uint8_t flipped_op = (uint8_t)(flipped_w0 >> 24);
             if (bka_is_f3dex_opcode(flipped_op)) {
