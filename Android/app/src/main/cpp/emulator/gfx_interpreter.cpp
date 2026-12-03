@@ -740,10 +740,10 @@ static void Matrix_LoadFromN64(BKMatrix* out, const void* src) {
             int pair_idx = i * 2 + j / 2;
             int ai_off = pair_idx * 4;
             int af_off = 32 + pair_idx * 4;
-              int16_t int_j1  = (int16_t)(b[ai_off]   | (b[ai_off+1]   << 8));
-              int16_t int_j   = (int16_t)(b[ai_off+2] | (b[ai_off+3]   << 8));
-              int16_t frac_j1 = (int16_t)(b[af_off]   | (b[af_off+1]   << 8));
-              int16_t frac_j  = (int16_t)(b[af_off+2] | (b[af_off+3]   << 8));
+              int16_t  int_j1  = (int16_t)(b[ai_off]   | (b[ai_off+1]   << 8));
+              int16_t  int_j   = (int16_t)(b[ai_off+2] | (b[ai_off+3]   << 8));
+              uint16_t frac_j1 = (uint16_t)(b[af_off]  | (b[af_off+1]   << 8));
+              uint16_t frac_j  = (uint16_t)(b[af_off+2] | (b[af_off+3]  << 8));
             (*out)[i][j]   = (float)int_j  + (float)frac_j  / 65536.0f;
             (*out)[i][j+1] = (float)int_j1 + (float)frac_j1 / 65536.0f;
         }
@@ -2348,33 +2348,42 @@ static void Cmd_Vtx(GfxCommand cmd) {
 
     uint32_t load_base = v0;
     if (is_dkr) {
-        /* Round 99: DKR emits many gSPVertexDKR calls per frame, each with
-         * v0=0, but triangle indices reference slots beyond any single batch.
-         * Empirical VERTCHECK: dmem[0] has real vertex, dmem[190]/[153]/[143]
-         * are zero. Real hardware must accumulate across all Vtx calls. */
-        load_base = s_dkrVtxWritePtr;
+        /* Per include/f3ddkr.h:13-16: v0 == 0 resets vertex buffer to 0;
+         * v0 == 1 (G_VTX_APPEND) appends after previous vertices. */
+        load_base = (v0 != 0) ? s_dkrVtxWritePtr : 0;
         if (load_base + n > 256) {
-            static int _wrap = 0; if (_wrap++ < 20)
-                __android_log_print(ANDROID_LOG_ERROR, "BKA-WRAPPED",
-                    "writePtr=%u n=%u -> wrap to 0", load_base, n);
             load_base = 0;
         }
     }
     for (uint32_t i = 0; i < n; i++) {
-        /* DKR Vtx stride is 18 bytes (no header, 8 bytes is command size). */
-        const uint8_t* vsrc = is_dkr ? (src + i * 18) : (src + i * 16);
         BKVertex* v = &s_rdp.dmem[load_base + i];
         bka_guard_write(v, sizeof(BKVertex), "Cmd_Vtx.dmem");
-        v->x = read_int16(vsrc + 0);
-        v->y = read_int16(vsrc + 2);
-        v->z = read_int16(vsrc + 4);
-        v->flag = (vsrc[6] << 8) | vsrc[7];
-        v->s = read_int16(vsrc + 8);
-        v->t = read_int16(vsrc + 10);
-        v->r = vsrc[12];
-        v->g = vsrc[13];
-        v->b = vsrc[14];
-        v->a = vsrc[15];
+        if (is_dkr) {
+            /* DKR Vertex in RDRAM is 10 bytes: s16 x, y, z; u8 r, g, b, a */
+            const uint8_t* vsrc = src + i * 10;
+            v->x = read_int16(vsrc + 0);
+            v->y = read_int16(vsrc + 2);
+            v->z = read_int16(vsrc + 4);
+            v->flag = 0;
+            v->s = 0;
+            v->t = 0;
+            v->r = vsrc[6];
+            v->g = vsrc[7];
+            v->b = vsrc[8];
+            v->a = vsrc[9];
+        } else {
+            const uint8_t* vsrc = src + i * 16;
+            v->x = read_int16(vsrc + 0);
+            v->y = read_int16(vsrc + 2);
+            v->z = read_int16(vsrc + 4);
+            v->flag = (vsrc[6] << 8) | vsrc[7];
+            v->s = read_int16(vsrc + 8);
+            v->t = read_int16(vsrc + 10);
+            v->r = vsrc[12];
+            v->g = vsrc[13];
+            v->b = vsrc[14];
+            v->a = vsrc[15];
+        }
     }
     if (is_dkr) {
         s_dkrVtxWritePtr = load_base + n;
