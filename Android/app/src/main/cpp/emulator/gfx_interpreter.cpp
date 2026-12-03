@@ -51,6 +51,10 @@ void* bka_lookup_addr_by_low32(uint32_t low32);
 static uint8_t* g_bka_dl_cur = nullptr;   // walker sets before dispatch; Cmd_* helpers read for context
 
 static RDPState s_rdp;
+static float s_vpScaleX = 160.0f;
+static float s_vpScaleY = 120.0f;
+static float s_vpTransX = 160.0f;
+static float s_vpTransY = 120.0f;
 extern uint32_t g_png_rdram_start;
 extern uint32_t g_png_rdram_end;
 static bool g_bka_force_rgba = false;
@@ -1279,32 +1283,23 @@ static void TransformVertex(const BKVertex* v, float* sx, float* sy, float* sz =
                      fabsf(s_rdp.projection[1][1] - 1.0f) < 1e-4f &&
                      fabsf(s_rdp.projection[2][2] - 1.0f) < 1e-4f &&
                      fabsf(s_rdp.projection[3][3] - 1.0f) < 1e-4f);
-    // Perspective divide — MUST use clip.w (pw), not view.w (ow).
-    // When pw <= 0.01f or matrices remain identity, fall back to scaling raw
-    // vertex coordinates instead of zeroing ox/oy to (0,0) -> (146.0, 108.0).
     if (!(pw > 0.01f) || (mv_is_id && pj_is_id)) {
         float denom = fmaxf(16384.0f, fabsf(z) + 16384.0f);
         ox = x / denom;
         oy = y / denom;
         oz = z / denom;
-        if (ox < -1.0f) ox = -1.0f;
-        if (ox >  1.0f) ox =  1.0f;
-        if (oy < -1.0f) oy = -1.0f;
-        if (oy >  1.0f) oy =  1.0f;
     } else {
         float inv = 1.0f / pw;
         ox = px * inv;
         oy = py * inv;
         oz = pz * inv;
-        if (ox < -1.0f) ox = -1.0f;
-        if (ox >  1.0f) ox =  1.0f;
-        if (oy < -1.0f) oy = -1.0f;
-        if (oy >  1.0f) oy =  1.0f;
     }
 
-    // Viewport transform: NDC [-1,1] → screen [0,FB_WIDTH/HEIGHT]
-    *sx = (ox + 1.0f) * 0.5f * (float)FB_WIDTH;
-    *sy = (1.0f - oy) * 0.5f * (float)FB_HEIGHT;
+    // Viewport transform scaled from 320x240 N64 space to FB_WIDTH x FB_HEIGHT
+    float sx_scale = (float)FB_WIDTH / 320.0f;
+    float sy_scale = (float)FB_HEIGHT / 240.0f;
+    *sx = (s_vpTransX + ox * s_vpScaleX) * sx_scale;
+    *sy = (s_vpTransY - oy * s_vpScaleY) * sy_scale;
     if (sz) *sz = oz;
     {
         static int s_fbk_log = 0;
@@ -3270,12 +3265,23 @@ static void Cmd_MoveMem(GfxCommand cmd) {
             if (fparam == 0x80 && flen == 16) {
                 void *vp_src = resolve_mtx_src(faddr);
                 if (vp_src) {
-                    static int s_vp = 0; if (s_vp++ < 4) {
-                        const uint8_t *b = (const uint8_t*)vp_src;
-                        __android_log_print(ANDROID_LOG_ERROR, "BKA_GFX",
-                            "VP src=%p b=%02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X",
-                            vp_src, b[0],b[1],b[2],b[3],b[4],b[5],b[6],b[7],
-                            b[8],b[9],b[10],b[11],b[12],b[13],b[14],b[15]);
+                    const int16_t *vp = (const int16_t*)vp_src;
+                    float vsx = (float)vp[0] * 0.25f;
+                    float vsy = (float)vp[1] * 0.25f;
+                    float vtx = (float)vp[4] * 0.25f;
+                    float vty = (float)vp[5] * 0.25f;
+                    if (fabsf(vsx) > 1.0f && fabsf(vsx) <= 640.0f &&
+                        fabsf(vsy) > 1.0f && fabsf(vsy) <= 480.0f) {
+                        s_vpScaleX = fabsf(vsx);
+                        s_vpScaleY = fabsf(vsy);
+                        s_vpTransX = vtx;
+                        s_vpTransY = vty;
+                    }
+                    static int s_vp = 0; if (s_vp++ < 8) {
+                        __android_log_print(ANDROID_LOG_ERROR, "BKA-VP",
+                            "VP src=%p scale=(%.1f,%.1f) trans=(%.1f,%.1f) raw=(%d,%d,%d,%d)",
+                            vp_src, s_vpScaleX, s_vpScaleY, s_vpTransX, s_vpTransY,
+                            (int)vp[0], (int)vp[1], (int)vp[4], (int)vp[5]);
                     }
                 }
                 return;
@@ -5065,6 +5071,7 @@ if (!g_walker_recover_installed) {
     size_t stack_stride[64];
     uintptr_t stack_dl_base[64];
     int stack_enc[64];          /* per-frame: 0=unknown, 1=LE, 2=BE */
+    uint8_t* stack_dmadl_end[64] = {0};
     /* Top-level task DL (depth == 0) is always built in native little-endian
      * by the ARM64 C gbi macros (e.g. gSPSegment -> w0=0xBC000006, stored as
      * 06 00 00 BC). Probing at depth 0 misclassifies 0xBC000006 as BE G_DL
@@ -5281,6 +5288,19 @@ if (!g_walker_recover_installed) {
                 return;
             }
         } else {
+            if (stack_dmadl_end[depth] != nullptr && cur >= stack_dmadl_end[depth]) {
+                stack_dmadl_end[depth] = nullptr;
+                depth--;
+                cur = stack[depth].ptr;
+                cur_end = stack[depth].end;
+                current_stride = stack_stride[depth];
+                s_dl_base = stack_dl_base[depth];
+                cur_dl_enc = stack_enc[depth];
+                unknown_opcode_run = 0;
+                dl_cmds = 0;
+                zero_run = 0;
+                continue;
+            }
             extern int bka_is_readable(void*);
             if (!bka_is_readable((void*)cur) ||
                 !bka_is_readable((void*)((const uint8_t*)cur + 15))) {
@@ -5947,6 +5967,41 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 else if (opcode == 0x34) Cmd_Tri1_F3DEX2(c);
                 break;
             case 0x03: Cmd_MoveMem(c); break;
+            case 0x07: {
+                /* F3DDKR G_DMADL (gDkrDmaDisplayList):
+                 * w0 = [0x07:8][numCmds:8][numCmds*8:16], w1 = segmented/host addr */
+                uint32_t num_cmds = (c.w0 >> 16) & 0xFF;
+                if (num_cmds == 0 || depth >= 16) break;
+                extern int bka_is_readable(void*);
+                void *dma_ptr = bka_lookup_addr_by_low32(c.w1);
+                if (!dma_ptr || !bka_is_readable(dma_ptr)) {
+                    dma_ptr = RDP_TranslateAddr(c.w1);
+                }
+                if (!dma_ptr || !bka_is_readable(dma_ptr)) break;
+                int probed = bka_probe_dl_encoding((uint8_t*)dma_ptr);
+                if (probed == 0) probed = (cur_dl_enc != 0) ? cur_dl_enc : 1;
+                stack[depth].ptr = cur + current_stride;
+                stack[depth].end = cur_end;
+                stack_stride[depth] = current_stride;
+                stack_dl_base[depth] = s_dl_base;
+                stack_enc[depth] = cur_dl_enc;
+                depth++;
+                cur = (uint8_t*)dma_ptr;
+                current_stride = 8;
+                s_dl_base = (uintptr_t)dma_ptr;
+                cur_dl_enc = probed;
+                cur_end = cur + (num_cmds * 8);
+                stack_dmadl_end[depth] = cur_end;
+                dl_cmds = 0;
+                zero_run = 0;
+                static int s_dmadl_log = 0;
+                if (s_dmadl_log++ < 25) {
+                    __android_log_print(ANDROID_LOG_ERROR, "BKA-DMADL",
+                        "G_DMADL depth=%d addr=0x%08X host=%p cmds=%u enc=%d",
+                        depth, c.w1, dma_ptr, num_cmds, cur_dl_enc);
+                }
+                continue;
+            }
             case 0xDB: Cmd_MoveWord(c); break;
             case 0xBC: Cmd_MoveWord(c); break;
 
@@ -6426,6 +6481,7 @@ __android_log_print(ANDROID_LOG_ERROR, "BKA_GFX",
                     "G_ENDDL before pop: depth=%d cur=%p cur_end=%p",
                     depth, cur, cur_end);
                 if (depth > 0) {
+                    stack_dmadl_end[depth] = nullptr;
                     depth--;
                     cur = stack[depth].ptr;
                     cur_end = stack[depth].end;
@@ -6448,6 +6504,7 @@ __android_log_print(ANDROID_LOG_ERROR, "BKA_GFX",
 
             case 0xDF:
                 if (depth > 0) {
+                    stack_dmadl_end[depth] = nullptr;
                     depth--;
                     cur = stack[depth].ptr;
                     cur_end = stack[depth].end;
