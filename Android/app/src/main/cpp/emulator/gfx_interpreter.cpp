@@ -3639,7 +3639,9 @@ static void Cmd_Mtx(GfxCommand cmd) {
      * MVP goes into slot, modelview=identity, projection=slot[active], so
      * existing TransformVertex (mv×proj) yields slot[active]×v. */
     {
-        uint32_t p3_dkr = (cmd.w0 >> 8) & 0xFF;   /* p3 flags at bits 15:8; >>16 reads p2_hi (always 0) */
+        /* F3DDKR gSPMatrixDKR(pkt, m, i) -> gSPMatrix(pkt, m, i<<6) puts (i<<6) in w0[23:16]
+         * and sizeof(Mtx)=0x0040 in w0[15:0]. */
+        uint32_t p3_dkr = (cmd.w0 >> 16) & 0xFF;
         int dkr_slot = (p3_dkr >> 6) & 0x03;
         void *src = (void*)bka_lookup_addr_by_low32(cmd.w1);
         if (!src) src = (void*)bka_lookup_addr_by_low32(__builtin_bswap32(cmd.w1));
