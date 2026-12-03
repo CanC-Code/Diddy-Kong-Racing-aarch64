@@ -3691,7 +3691,7 @@ static void Cmd_Mtx(GfxCommand cmd) {
               }
             }
             auto _try_load_cand = [](const void* p, BKMatrix* out_m) -> bool {
-                if (!p || !bka_is_readable(p) || !bka_is_readable((const uint8_t*)p + 63))
+                if (!p || !bka_is_readable((void*)p) || !bka_is_readable((void*)((const uint8_t*)p + 63)))
                     return false;
                 Matrix_LoadFromN64(out_m, p);
                 float nz = 0.0f;
