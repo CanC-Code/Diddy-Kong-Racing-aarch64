@@ -2359,11 +2359,11 @@ static void Cmd_Vtx(GfxCommand cmd) {
         BKVertex* v = &s_rdp.dmem[load_base + i];
         bka_guard_write(v, sizeof(BKVertex), "Cmd_Vtx.dmem");
         if (is_dkr) {
-            /* DKR Vertex in RDRAM is 10 bytes: s16 x, y, z; u8 r, g, b, a */
+            /* DKR Vertex in host RDRAM is native little-endian 10 bytes: s16 x, y, z; u8 r, g, b, a */
             const uint8_t* vsrc = src + i * 10;
-            v->x = read_int16(vsrc + 0);
-            v->y = read_int16(vsrc + 2);
-            v->z = read_int16(vsrc + 4);
+            v->x = (int16_t)(vsrc[0] | (vsrc[1] << 8));
+            v->y = (int16_t)(vsrc[2] | (vsrc[3] << 8));
+            v->z = (int16_t)(vsrc[4] | (vsrc[5] << 8));
             v->flag = 0;
             v->s = 0;
             v->t = 0;
@@ -2373,12 +2373,12 @@ static void Cmd_Vtx(GfxCommand cmd) {
             v->a = vsrc[9];
         } else {
             const uint8_t* vsrc = src + i * 16;
-            v->x = read_int16(vsrc + 0);
-            v->y = read_int16(vsrc + 2);
-            v->z = read_int16(vsrc + 4);
-            v->flag = (vsrc[6] << 8) | vsrc[7];
-            v->s = read_int16(vsrc + 8);
-            v->t = read_int16(vsrc + 10);
+            v->x = (int16_t)(vsrc[0] | (vsrc[1] << 8));
+            v->y = (int16_t)(vsrc[2] | (vsrc[3] << 8));
+            v->z = (int16_t)(vsrc[4] | (vsrc[5] << 8));
+            v->flag = (uint16_t)(vsrc[6] | (vsrc[7] << 8));
+            v->s = (int16_t)(vsrc[8] | (vsrc[9] << 8));
+            v->t = (int16_t)(vsrc[10] | (vsrc[11] << 8));
             v->r = vsrc[12];
             v->g = vsrc[13];
             v->b = vsrc[14];
