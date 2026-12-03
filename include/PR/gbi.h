@@ -995,7 +995,7 @@ typedef struct {
  * First 8 words are integer portion of the 4x4 matrix
  * Last 8 words are the fraction portion of the 4x4 matrix
  */
-typedef long	Mtx_t[4][4];
+typedef int Mtx_t[4][4]; /* 32-bit s15.16 fixed-point words (64-byte Mtx on ARM64 LP64) */
 
 typedef union {
     Mtx_t		m;
