@@ -3693,6 +3693,12 @@ static void Cmd_Mtx(GfxCommand cmd) {
             auto _try_load_cand = [](const void* p, BKMatrix* out_m) -> bool {
                 if (!p || !bka_is_readable((void*)p) || !bka_is_readable((void*)((const uint8_t*)p + 63)))
                     return false;
+                const uint32_t* w = (const uint32_t*)p;
+                int ff_words = 0;
+                for (int k = 0; k < 16; k++) {
+                    if (w[k] == 0xFFFFFFFFu) ff_words++;
+                }
+                if (ff_words >= 4) return false;
                 Matrix_LoadFromN64(out_m, p);
                 float nz = 0.0f;
                 for (int mi = 0; mi < 4; mi++)
@@ -3702,7 +3708,7 @@ static void Cmd_Mtx(GfxCommand cmd) {
                        (fabsf((*out_m)[0][0]) <= 32.0f) &&
                        (fabsf((*out_m)[1][1]) <= 32.0f) &&
                        (fabsf((*out_m)[2][2]) <= 32.0f) &&
-                       (fabsf((*out_m)[3][3]) <= 32.0f);
+                       (fabsf((*out_m)[3][3]) <= 2.0f);
             };
             BKMatrix _cand_mtx;
             bool _sane_mtx = _try_load_cand(src, &_cand_mtx);
