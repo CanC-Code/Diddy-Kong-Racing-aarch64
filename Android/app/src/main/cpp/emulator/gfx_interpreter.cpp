@@ -5694,6 +5694,14 @@ if (!g_walker_recover_installed) {
                 /* BKA-CMDENTRY: disabled 2026-10-11 — per-opcode logcat was starving the render loop */
                 /* BKA-CMDENTRY line removed */
                 g_opcode_hist[opcode]++;
+            if (depth > 0) {
+                static int s_subop = 0;
+                if (s_subop++ < 60) {
+                    __android_log_print(ANDROID_LOG_ERROR, "BKA-SUBOP",
+                        "d=%d op=%02X w0=%08X w1=%08X cur=%p end=%p stride=%zu enc=%d",
+                        depth, opcode, c.w0, c.w1, (void*)cur, (void*)cur_end, current_stride, cur_dl_enc);
+                }
+            }
             switch (opcode) {
             case 0xAF: // G_LOAD_UCODE - not needed for software RDP
             case 0xB5: // G_LINE3D
@@ -6086,6 +6094,13 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 dl_cmds = 0;
                 zero_run = 0;
                 static int s_dmadl_log = 0;
+                if (s_dmadl_log < 12) {
+                    __android_log_print(ANDROID_LOG_ERROR, "BKA-DMADUMP",
+                        "addr=%08X host=%p cmds=%u stride=%zu enc=%d b0=%02X%02X%02X%02X %02X%02X%02X%02X b16=%02X%02X%02X%02X %02X%02X%02X%02X",
+                        c.w1, dma_ptr, num_cmds, dma_stride, probed,
+                        db[0],db[1],db[2],db[3], db[4],db[5],db[6],db[7],
+                        db[16],db[17],db[18],db[19], db[20],db[21],db[22],db[23]);
+                }
                 if (s_dmadl_log < 25 || (num_cmds > 2 && s_dmadl_log < 60)) {
                     s_dmadl_log++;
                     __android_log_print(ANDROID_LOG_ERROR, "BKA-DMADL",
