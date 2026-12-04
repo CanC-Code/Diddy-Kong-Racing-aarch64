@@ -5973,12 +5973,18 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 uint32_t num_cmds = (c.w0 >> 16) & 0xFF;
                 if (num_cmds == 0 || depth >= 16) break;
                 extern int bka_is_readable(void*);
-                void *dma_ptr = bka_lookup_addr_by_low32(c.w1);
+                void *dma_ptr = bka_lookup_addr_mapping(c.w1);
+                if (!dma_ptr || !bka_is_readable(dma_ptr)) {
+                    dma_ptr = bka_lookup_addr_by_low32(c.w1);
+                }
                 if (!dma_ptr || !bka_is_readable(dma_ptr)) {
                     dma_ptr = RDP_TranslateAddr(c.w1);
                 }
                 if (!dma_ptr || !bka_is_readable(dma_ptr)) break;
-                int probed = bka_probe_dl_encoding((uint8_t*)dma_ptr);
+                const uint8_t *db = (const uint8_t*)dma_ptr;
+                size_t dma_stride = (db[8]==0 && db[9]==0 && db[10]==0 && db[11]==0 &&
+                                     db[12]==0 && db[13]==0 && db[14]==0 && db[15]==0) ? 16 : 8;
+                int probed = bka_probe_dl_encoding(db);
                 if (probed == 0) probed = (cur_dl_enc != 0) ? cur_dl_enc : 1;
                 stack[depth].ptr = cur + current_stride;
                 stack[depth].end = cur_end;
@@ -5987,18 +5993,18 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 stack_enc[depth] = cur_dl_enc;
                 depth++;
                 cur = (uint8_t*)dma_ptr;
-                current_stride = 8;
+                current_stride = dma_stride;
                 s_dl_base = (uintptr_t)dma_ptr;
                 cur_dl_enc = probed;
-                cur_end = cur + (num_cmds * 8);
+                cur_end = cur + (num_cmds * dma_stride);
                 stack_dmadl_end[depth] = cur_end;
                 dl_cmds = 0;
                 zero_run = 0;
                 static int s_dmadl_log = 0;
                 if (s_dmadl_log++ < 25) {
                     __android_log_print(ANDROID_LOG_ERROR, "BKA-DMADL",
-                        "G_DMADL depth=%d addr=0x%08X host=%p cmds=%u enc=%d",
-                        depth, c.w1, dma_ptr, num_cmds, cur_dl_enc);
+                        "G_DMADL depth=%d addr=0x%08X host=%p cmds=%u stride=%zu enc=%d",
+                        depth, c.w1, dma_ptr, num_cmds, dma_stride, cur_dl_enc);
                 }
                 continue;
             }
@@ -6183,10 +6189,8 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                     }
                 }
                                 {
-                    uintptr_t dp = (uintptr_t)dl_ptr;
-                    uintptr_t r0 = (uintptr_t)gN64_RDRAM;
-                    uintptr_t r1 = r0 + 0x04000000u;
-                    if (!dl_ptr || !r0 || dp < r0 || dp >= r1 || !bka_is_mapped(dl_ptr) || !bka_in_rdram(dl_ptr, 16) || !bka_is_readable(dl_ptr)) {
+                    extern int bka_is_readable(void*);
+                    if (!dl_ptr || !bka_is_readable(dl_ptr) || !bka_is_readable((void*)((const uint8_t*)dl_ptr + 15))) {
                         dl_ptr = NULL;
                     }
                 }
@@ -6215,10 +6219,8 @@ __android_log_print(ANDROID_LOG_ERROR, "BKA_GFX",
                         "G_DL: addr=0x%08X resolved=%p", raw_addr, dl_ptr);
                 }
                 {
-                    uintptr_t dp = (uintptr_t)dl_ptr;
-                    uintptr_t r0 = (uintptr_t)gN64_RDRAM;
-                    uintptr_t r1 = r0 + 0x04000000u;
-                    if (!dl_ptr || !r0 || dp < r0 || dp >= r1 || !bka_is_mapped(dl_ptr)) {
+                    extern int bka_is_readable(void*);
+                    if (!dl_ptr || !bka_is_readable(dl_ptr)) {
                         dl_ptr = NULL;
                     }
                 }
