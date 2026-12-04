@@ -4590,9 +4590,15 @@ static void* RSP_ResolveGfxAddress(uint32_t addr) {
 static int bka_probe_dl_encoding(uint8_t* ptr) {
     if (!ptr) return 0;
     int le = 0, be = 0, le_bad = 0, be_bad = 0;
+    size_t step = 16;
+    if (bka_is_readable(ptr + 36)) {
+        bool z8_31 = true;
+        for (int k = 8; k < 32; k++) if (ptr[k] != 0) { z8_31 = false; break; }
+        uint8_t op32 = (uint8_t)((*(uint32_t*)(ptr + 32)) >> 24);
+        if (z8_31 && op32 != 0 && bka_is_f3dex_opcode(op32)) step = 32;
+    }
     for (int i = 0; i < 32; i++) {
-        uint8_t* p = ptr + i * 16;
-        if (!bka_is_readable(p + 8)) break;
+        uint8_t* p = ptr + i * step;
         uint32_t w_le = *(uint32_t*)p;
         uint32_t w_be = __builtin_bswap32(w_le);
         uint8_t op_le = (uint8_t)(w_le >> 24);
@@ -6055,8 +6061,14 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 }
                 if (!dma_ptr || !bka_is_readable(dma_ptr)) break;
                 const uint8_t *db = (const uint8_t*)dma_ptr;
-                size_t dma_stride = (db[8]==0 && db[9]==0 && db[10]==0 && db[11]==0 &&
-                                     db[12]==0 && db[13]==0 && db[14]==0 && db[15]==0) ? 16 : 8;
+                size_t dma_stride = 8;
+                if (bka_is_readable((void*)(db + 31)) &&
+                    db[8]==0 && db[9]==0 && db[10]==0 && db[11]==0 &&
+                    db[12]==0 && db[13]==0 && db[14]==0 && db[15]==0) {
+                    bool z16_31 = true;
+                    for (int _zk = 16; _zk < 32; _zk++) if (db[_zk] != 0) { z16_31 = false; break; }
+                    dma_stride = z16_31 ? 32 : 16;
+                }
                 int probed = bka_probe_dl_encoding((uint8_t*)dma_ptr);
                 if (probed == 0) probed = (cur_dl_enc != 0) ? cur_dl_enc : 1;
                 stack[depth].ptr = cur + current_stride;
