@@ -2303,7 +2303,7 @@ void func_80080580(Gfx **dList, s32 startX, s32 startY, s32 width, s32 height, s
         gSPDisplayList((*dList)++, &dMenuHudSettings);
         if (tex != NULL) {
             gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(&dMenuHudDrawModes[1]), 2);
-            gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(tex->cmd), tex->numberOfCommands);
+            gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(tex->cmd_phys)), tex->numberOfCommands);
             i = TRUE; // texEnabled
         } else {
             gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(&dMenuHudDrawModes[0]), 2);
@@ -2339,7 +2339,7 @@ void func_80080BC8(Gfx **dList) {
                     gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(&dMenuHudDrawModes[1]), 2);
                 }
                 if (lastTex != tex) {
-                    gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(tex->cmd), tex->numberOfCommands);
+                    gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(tex->cmd_phys)), tex->numberOfCommands);
                     lastTex = tex;
                 }
             } else if (var_t0 != 0) {

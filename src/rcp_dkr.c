@@ -545,7 +545,7 @@ void bgdraw_texture(Gfx **dList) {
 
     if (gTexBGTex2 == NULL) {
         // Fill the background with a single texture
-        gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(gTexBGTex1->cmd), gTexBGTex1->numberOfCommands);
+        gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(gTexBGTex1->cmd_phys)), gTexBGTex1->numberOfCommands);
         videoWidth <<= 2;
         videoHeight <<= 2;
         texWidth = gTexBGTex1->width << 2;
@@ -564,7 +564,7 @@ void bgdraw_texture(Gfx **dList) {
         }
     } else {
         // The screen is filled with alternating horizontal stripes of two textures
-        gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(gTexBGTex1->cmd), gTexBGTex1->numberOfCommands);
+        gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(gTexBGTex1->cmd_phys)), gTexBGTex1->numberOfCommands);
         videoWidth <<= 2;
         videoHeight <<= 2;
         uly = 0;
@@ -584,7 +584,7 @@ void bgdraw_texture(Gfx **dList) {
             xOffset = (xOffset + gTexBGShiftX) & (texWidth - 1);
         }
 
-        gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(gTexBGTex2->cmd), gTexBGTex2->numberOfCommands);
+        gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(gTexBGTex2->cmd_phys)), gTexBGTex2->numberOfCommands);
         // Width and height are mistakenly multiplied by 4 again, but it doesn't cause any issues
         videoWidth <<= 2;
         videoHeight <<= 2;
@@ -729,7 +729,7 @@ void texrect_draw(Gfx **dList, DrawTexture *element, s32 xPos, s32 yPos, u8 red,
                     (int)s, (int)t,
                     (int)tex->width, (int)tex->height, (int)tex->format,
                     (int)tex->numberOfCommands); }
-            gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(tex->cmd), tex->numberOfCommands);
+            gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(tex->cmd_phys)), tex->numberOfCommands);
             gSPTextureRectangle((*dList)++, ulx, uly, lrx, lry, G_TX_RENDERTILE, s, t, 1024, 1024);
         }
     }
@@ -835,7 +835,7 @@ void texrect_draw_scaled(Gfx **dList, DrawTexture *element, f32 xPos, f32 yPos, 
                     uly = 0;
                 }
 
-                gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(tex->cmd), tex->numberOfCommands);
+                gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(tex->cmd_phys)), tex->numberOfCommands);
                 gSPTextureRectangle((*dList)++, ulx, uly, lrx, lry, G_TX_RENDERTILE, s, t, dsdx, dtdy);
             }
         }

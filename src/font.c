@@ -512,7 +512,7 @@ void render_text_string(Gfx **dList, DialogueBoxBackground *box, char *text, Ali
                         lastTextureIndex = textureIndex;
                         texture = fontData->texturePointers[textureIndex];
                         if (texture != NULL) {
-                            gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(texture->cmd), texture->numberOfCommands);
+                            gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(texture->cmd_phys)), texture->numberOfCommands);
                         } else {
                             /* PORT: font glyph texture missing (PNG miss + asset rejected). */
                         }

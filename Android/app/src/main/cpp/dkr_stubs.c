@@ -451,3 +451,17 @@ void bka_install_segv_handler(void) {
     __android_log_print(ANDROID_LOG_ERROR, "BKA-SEGV",
         "handler installed pid=%d", (int)getpid());
 }
+
+extern void *bka_lookup_addr_by_low32(uint32_t low);
+extern void *bka_lookup_addr_mapping(uint32_t addr);
+
+uint32_t bka_tex_set_cmd_raw(void *ptr) {
+    return bka_k0_to_phys(ptr);
+}
+
+void *bka_tex_get_cmd_raw(uint32_t phys) {
+    if (phys == 0) return NULL;
+    void *p = bka_lookup_addr_mapping(phys);
+    if (!p) p = bka_lookup_addr_by_low32(phys);
+    return p;
+}

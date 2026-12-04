@@ -1519,7 +1519,7 @@ void trackbg_render_flashy(void) {
 
     gfx_init_basic_xlu(&gTrackDL, 1, var_a2, var_a3);
     texHeader = set_animated_texture_header(texHeader, gTrackTexAnimOffset << 8);
-    gDkrDmaDisplayList(gTrackDL++, OS_K0_TO_PHYSICAL(texHeader->cmd), texHeader->numberOfCommands);
+    gDkrDmaDisplayList(gTrackDL++, ((void *)(uintptr_t)(texHeader->cmd_phys)), texHeader->numberOfCommands);
     gSPVertexDKR(gTrackDL++, OS_K0_TO_PHYSICAL(gTrackVtxPtr), 9, 0);
     gSPPolygon(gTrackDL++, OS_K0_TO_PHYSICAL(gTrackTriPtr), 8, 1);
     gDPPipeSync(gTrackDL++);

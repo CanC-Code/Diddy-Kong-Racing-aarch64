@@ -1,3 +1,5 @@
+extern uint32_t bka_tex_set_cmd_raw(void *ptr);
+extern void *bka_tex_get_cmd_raw(uint32_t phys);
 extern void dkr_bswap_u32_buf(u32 *buf, u32 count);
 #include "ptr_shim.h"
 #include "textures_sprites.h"
@@ -544,7 +546,7 @@ TextureHeader *load_texture(s32 id) {
         if (_dbg_lt++ < 20) diag_log_c("BKA-DIAG-LT", "id=0x%X png=%p", id, (void*)png);
         if (png) {
             static int _lt3d = 0;
-            if (_lt3d++ < 30) diag_log_c("BKA-DIAG-LT", "id=0x%X fmt=%u w=%u h=%u cmd=%p", id, png->format, png->width, png->height, (void*)png->cmd);
+            if (_lt3d++ < 30) diag_log_c("BKA-DIAG-LT", "id=0x%X fmt=%u w=%u h=%u cmd=%p", id, png->format, png->width, png->height, (void*)(uintptr_t)png->cmd_phys);
             return png;
         }
     } else {
@@ -721,11 +723,22 @@ TextureHeader *load_texture(s32 id) {
                 return NULL;
             }
             asset_load(assetSection, _tex_v, assetOffset, assetSize);
-            // ARM64 BE/LE: swap texture header fields now that we have the body
-            _tex_v->format              = __builtin_bswap16(_tex_v->format);
-            _tex_v->textureSize         = __builtin_bswap16(_tex_v->textureSize);
-            _tex_v->ciPaletteOffset     = __builtin_bswap16(_tex_v->ciPaletteOffset);
-            _tex_v->numberOfInstances   = __builtin_bswap16(_tex_v->numberOfInstances);
+            // ARM64 BE/LE: swap 16-bit BE header fields (format & numberOfInstances are u8!)
+            {
+                TextureHeader *_th = _tex_v;
+                s32 _nframes = gTempTextureHeader->header.numOfTextures >> 8;
+                if (_nframes <= 0) _nframes = 1;
+                for (s32 _fi = 0; _fi < _nframes; _fi++) {
+                    _th->flags             = (s16)__builtin_bswap16((u16)_th->flags);
+                    _th->ciPaletteOffset   = (s16)__builtin_bswap16((u16)_th->ciPaletteOffset);
+                    _th->numOfTextures     = __builtin_bswap16(_th->numOfTextures);
+                    _th->frameAdvanceDelay = __builtin_bswap16(_th->frameAdvanceDelay);
+                    _th->textureSize       = (s16)__builtin_bswap16((u16)_th->textureSize);
+                    _th->cmd_phys          = 0;
+                    if (_th->textureSize <= 0) break;
+                    _th = (TextureHeader *)((uintptr_t)_th + (u16)_th->textureSize);
+                }
+            }
             __android_log_print(ANDROID_LOG_ERROR, "DKR-TEX",
                 "tex header after swap: format=0x%X textureSize=0x%X ciPaletteOffset=0x%X",
                 (unsigned)_tex_v->format, (unsigned)_tex_v->textureSize, (unsigned)_tex_v->ciPaletteOffset);
@@ -758,6 +771,21 @@ TextureHeader *load_texture(s32 id) {
         asset_load(assetSection, compressedStart, assetOffset, assetSize);
         gzip_inflate((u8 *) (compressedStart + sizeof(TextureHeader)), (u8 *) tex);
         assetSize = uncompressedSize - sizeof(TextureHeader);
+        {
+            TextureHeader *_th = tex;
+            s32 _nframes = gTempTextureHeader->header.numOfTextures >> 8;
+            if (_nframes <= 0) _nframes = 1;
+            for (s32 _fi = 0; _fi < _nframes; _fi++) {
+                _th->flags             = (s16)__builtin_bswap16((u16)_th->flags);
+                _th->ciPaletteOffset   = (s16)__builtin_bswap16((u16)_th->ciPaletteOffset);
+                _th->numOfTextures     = __builtin_bswap16(_th->numOfTextures);
+                _th->frameAdvanceDelay = __builtin_bswap16(_th->frameAdvanceDelay);
+                _th->textureSize       = (s16)__builtin_bswap16((u16)_th->textureSize);
+                _th->cmd_phys          = 0;
+                if (_th->textureSize <= 0) break;
+                _th = (TextureHeader *)((uintptr_t)_th + (u16)_th->textureSize);
+            }
+        }
     }
 
     // Find an available slot in the texture cache and store the newly loaded texture
@@ -964,7 +992,7 @@ void material_set(Gfx **dList, TextureHeader *texhead, s32 flags, s32 texOffset)
 
         flags |= texhead->flags;
         if (texhead != gCurrentTextureHeader) {
-            gDkrDmaDisplayList((*dList)++, OS_K0_TO_PHYSICAL(texhead->cmd), texhead->numberOfCommands);
+            gDkrDmaDisplayList((*dList)++, ((void *)(uintptr_t)(texhead->cmd_phys)), texhead->numberOfCommands);
             gCurrentTextureHeader = texhead;
             doPipeSync = FALSE;
         }
@@ -1651,7 +1679,7 @@ void sprite_init_frame(SpriteAsset *spriteAsset, Sprite *sprite, s32 frameId) {
         vertex++;
 
         // Upload display list commands for the current tile
-        gDkrDmaDisplayList(dlptr++, OS_K0_TO_PHYSICAL(tex->cmd), tex->numberOfCommands);
+        gDkrDmaDisplayList(dlptr++, ((void *)(uintptr_t)(tex->cmd_phys)), tex->numberOfCommands);
 
         // Upload up to 20 vertices to the RSP at once (5 quads max)
         // G_VTX_APPEND is required for billboard rendering
@@ -1729,7 +1757,8 @@ void material_init(TextureHeader *tex, Gfx *_dList) {
     s32 texLut;
     Gfx *dList;
 
-    tex->cmd = dList = _dList;
+    dList = _dList;
+    tex->cmd_phys = bka_tex_set_cmd_raw(_dList);
     texFormat = TEX_FORMAT(tex->format);
     texRenderMode = TEX_RENDERMODE(tex->format);
     height = tex->height;
@@ -1818,7 +1847,7 @@ void material_init(TextureHeader *tex, Gfx *_dList) {
             gDPLoadTextureBlock_4b(dList++, OS_K0_TO_PHYSICAL(tex + 1), G_IM_FMT_I, width, height, 0, cms, cmt, masks,
                                    maskt, G_TX_NOLOD, G_TX_NOLOD);
         }
-        tex->numberOfCommands = dList - tex->cmd;
+        tex->numberOfCommands = dList - (Gfx *)bka_tex_get_cmd_raw(tex->cmd_phys);
     } else {
         // Textures are swapped, so we need to use the LoadTextureBlockS macros.
         if (texFormat == TEX_FORMAT_RGBA32) {
@@ -1869,7 +1898,7 @@ void material_init(TextureHeader *tex, Gfx *_dList) {
             gDPLoadTextureBlock_4bS(dList++, OS_K0_TO_PHYSICAL(tex + 1), G_IM_FMT_I, width, height, 0, cms, cmt, masks,
                                     maskt, G_TX_NOLOD, G_TX_NOLOD);
         }
-        tex->numberOfCommands = dList - tex->cmd;
+        tex->numberOfCommands = dList - (Gfx *)bka_tex_get_cmd_raw(tex->cmd_phys);
     }
 }
 

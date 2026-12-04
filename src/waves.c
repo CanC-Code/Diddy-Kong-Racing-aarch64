@@ -1012,7 +1012,7 @@ void waves_render(Gfx **dList, Mtx **mtx, s32 viewportID) {
         } else {
             gSPSetGeometryMode(gWaveDL++, G_FOG);
             tex1 = set_animated_texture_header(gWaveTexture, gWaveBatch->texOffset * (128 * 128));
-            gDkrDmaDisplayList(gWaveDL++, OS_K0_TO_PHYSICAL(tex1->cmd), tex1->numberOfCommands);
+            gDkrDmaDisplayList(gWaveDL++, ((void *)(uintptr_t)(tex1->cmd_phys)), tex1->numberOfCommands);
             gDPSetCombineMode(gWaveDL++, G_CC_BLENDT_ENV_ALPHA_A_PRIM, G_CC_MODULATEIDECALA2);
             gDPSetOtherMode(gWaveDL++, DKR_OMH_2CYC_BILERP, DKR_OML_COMMON | G_RM_FOG_SHADE_A | G_RM_AA_ZB_OPA_SURF2);
             gDPSetPrimColor(gWaveDL++, 0, 0, 255, 255, 255, 255);

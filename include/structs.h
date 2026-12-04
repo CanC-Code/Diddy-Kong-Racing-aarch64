@@ -122,7 +122,7 @@ typedef struct TextureHeader {
     /* 0x08 */ s16 ciPaletteOffset;
     /* 0x0A */ s16
         numberOfCommands; // initialized in RAM; Number of commands in the texture display list. (Usually 0x07)
-    /* 0x0C */ Gfx *cmd;  // initialized in RAM; Pointer to texture display list.
+    /* 0x0C */ u32 cmd_phys;  // ARM64: 32-bit phys/mapped handle so sizeof(TextureHeader) == 0x20
     /* 0x10 */ u8 unk10;
     /* 0x11 */ u8 unk11;
     /* 0x12 */ u16
@@ -138,6 +138,9 @@ typedef struct TextureHeader {
     /* 0x1E */ u8 unk1E;
     /* 0x1F */ u8 unk1F;
 } TextureHeader;
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(TextureHeader) == 0x20, "TextureHeader must be 0x20 bytes");
+#endif
 
 // Probably not unique to the boot menu.
 typedef struct DrawTexture {

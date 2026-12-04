@@ -1157,7 +1157,7 @@ void rain_render(RainGfxData *rainGfx, s32 time) {
     gfx_init_basic_xlu(&curDL, 0,
                        COLOUR_RGBA32(rainGfx->primitiveRed, rainGfx->primitiveGreen, rainGfx->primitiveBlue, opacity),
                        COLOUR_RGBA32(rainGfx->environmentRed, rainGfx->environmentGreen, rainGfx->environmentBlue, 0));
-    gDkrDmaDisplayList(curDL++, OS_K0_TO_PHYSICAL(tex->cmd), tex->numberOfCommands);
+    gDkrDmaDisplayList(curDL++, ((void *)(uintptr_t)(tex->cmd_phys)), tex->numberOfCommands);
     gSPVertexDKR(curDL++, OS_K0_TO_PHYSICAL(gRainVertices + gRainVertexFlip), 4, 0);
     gSPPolygon(curDL++, OS_K0_TO_PHYSICAL(gCurrWeatherTriList), 2, 1);
     gDPPipeSync(curDL++);

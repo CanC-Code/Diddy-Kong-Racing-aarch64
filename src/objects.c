@@ -4595,7 +4595,7 @@ s32 render_mesh(ObjectModel *objModel, Object *obj, s32 startIndex, s32 flags, s
                     material_set(&dList, texToSet, texToSetFlags, texOffset);
                 } else {
                     texToSet = set_animated_texture_header(texToSet, texOffset);
-                    gDkrDmaDisplayList(gObjectCurrDisplayList++, OS_K0_TO_PHYSICAL(texToSet->cmd),
+                    gDkrDmaDisplayList(gObjectCurrDisplayList++, ((void *)(uintptr_t)(texToSet->cmd_phys)),
                                        texToSet->numberOfCommands);
                 }
                 if (offsetStartVertex == numVertices) {
