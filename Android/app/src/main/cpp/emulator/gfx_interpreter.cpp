@@ -3277,15 +3277,28 @@ static void Cmd_MoveMem(GfxCommand cmd) {
                 return;
             }
             if (fparam == 0x80 && flen == 16) {
-                void *vp_src = resolve_mtx_src(faddr);
+                void *vp_src = (void*)bka_lookup_addr_by_low32(faddr);
+                if (!vp_src) vp_src = resolve_mtx_src(faddr);
                 if (vp_src) {
                     const int16_t *vp = (const int16_t*)vp_src;
-                    float vsx = (float)vp[0] * 0.25f;
-                    float vsy = (float)vp[1] * 0.25f;
-                    float vtx = (float)vp[4] * 0.25f;
-                    float vty = (float)vp[5] * 0.25f;
-                    if (fabsf(vsx) > 1.0f && fabsf(vsx) <= 640.0f &&
-                        fabsf(vsy) > 1.0f && fabsf(vsy) <= 480.0f) {
+                    bool is_be = (vp[2] == (int16_t)0xFF01 && vp[6] == (int16_t)0xFF01);
+                    int16_t r0 = is_be ? (int16_t)__builtin_bswap16((uint16_t)vp[0]) : vp[0];
+                    int16_t r1 = is_be ? (int16_t)__builtin_bswap16((uint16_t)vp[1]) : vp[1];
+                    int16_t r2 = is_be ? (int16_t)__builtin_bswap16((uint16_t)vp[2]) : vp[2];
+                    int16_t r4 = is_be ? (int16_t)__builtin_bswap16((uint16_t)vp[4]) : vp[4];
+                    int16_t r5 = is_be ? (int16_t)__builtin_bswap16((uint16_t)vp[5]) : vp[5];
+                    int16_t r6 = is_be ? (int16_t)__builtin_bswap16((uint16_t)vp[6]) : vp[6];
+                    float vsx = (float)r0 * 0.25f;
+                    float vsy = (float)r1 * 0.25f;
+                    float vtx = (float)r4 * 0.25f;
+                    float vty = (float)r5 * 0.25f;
+                    bool valid_vp = (vp[3] == 0 && vp[7] == 0 &&
+                                     r2 == 511 && r6 == 511 &&
+                                     fabsf(vsx) >= 40.0f && fabsf(vsx) <= 640.0f &&
+                                     fabsf(vsy) >= 30.0f && fabsf(vsy) <= 480.0f &&
+                                     vtx >= 40.0f && vtx <= 640.0f &&
+                                     vty >= 30.0f && vty <= 480.0f);
+                    if (valid_vp) {
                         s_vpScaleX = fabsf(vsx);
                         s_vpScaleY = fabsf(vsy);
                         s_vpTransX = vtx;
@@ -3293,9 +3306,9 @@ static void Cmd_MoveMem(GfxCommand cmd) {
                     }
                     static int s_vp = 0; if (s_vp++ < 8) {
                         __android_log_print(ANDROID_LOG_ERROR, "BKA-VP",
-                            "VP src=%p scale=(%.1f,%.1f) trans=(%.1f,%.1f) raw=(%d,%d,%d,%d)",
-                            vp_src, s_vpScaleX, s_vpScaleY, s_vpTransX, s_vpTransY,
-                            (int)vp[0], (int)vp[1], (int)vp[4], (int)vp[5]);
+                            "VP valid=%d be=%d src=%p scale=(%.1f,%.1f) trans=(%.1f,%.1f) raw=(%d,%d,%d,%d) z=(%d,%d) pad=(%d,%d)",
+                            (int)valid_vp, (int)is_be, vp_src, s_vpScaleX, s_vpScaleY, s_vpTransX, s_vpTransY,
+                            (int)r0, (int)r1, (int)r4, (int)r5, (int)r2, (int)r6, (int)vp[3], (int)vp[7]);
                     }
                 }
                 return;
