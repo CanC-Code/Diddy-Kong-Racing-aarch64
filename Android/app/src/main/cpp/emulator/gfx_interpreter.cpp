@@ -5861,21 +5861,7 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
             case 0x01: Cmd_Mtx(c); break;
             case 0x04:
                 {
-                    /* Guard: a misdecoded byte can produce a "G_VTX" whose w1
-                     * is a flag/length field (top 16 bits all set) rather than
-                     * a real segment address. Real N64 addresses never start
-                     * with 0xFF. Count these as unknown opcodes so the walker
-                     * bails instead of looping on garbage. */
-                    if (c.w1 >= 0xF0000000u) {
-                        /* Skip silently — the top-of-loop encoding flip handles misreads. */
-                        if (unknown_opcode_run >= 16) {
-                            __android_log_print(ANDROID_LOG_ERROR, "BKA_GFX",
-                                "walker: spurious G_VTX addr=0x%08X at cur=%p depth=%d — bailing",
-                                c.w1, (void*)cur, depth);
-                            return;
-                        }
-                        break;
-                    }
+                    /* Host heap low-32 addresses can be >= 0xF0000000u; let Cmd_Vtx resolve via registry. */
                     {
                         static int s_ctx = 0;
                         if (s_ctx++ < 0) {
