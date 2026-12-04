@@ -1244,28 +1244,29 @@ Sprite *tex_load_sprite(s32 spriteID, s32 arg1) {
     __android_log_print(ANDROID_LOG_ERROR, "DKR-SPRITE", "tex_load_sprite(id=%d): AFTER bswap nFrames=%d baseTexId=%d", spriteID, spriteAsset->numberOfFrames, spriteAsset->baseTextureId);
 
     numTextures = spriteAsset->frameTexOffsets[spriteAsset->numberOfFrames];
-    allocSize = numTextures * 4 * sizeof(Vertex);
-    allocSize += (numTextures * 4) << 3;
-    allocSize += spriteAsset->numberOfFrames * sizeof(Gfx);
-    allocSize += numTextures << 4 << 1;
-    allocSize += numTextures * 4;
-    allocSize += 16;  /* inline align16(0x10) — avoids corrupted GOT */
-    allocSize += ((spriteAsset->numberOfFrames * 4 + 15) & ~15);  /* inline align16 — bypasses GOT */
-    sprite = (Sprite *) mempool_alloc(allocSize, COLOUR_TAG_MAGENTA);
-    if (sprite == NULL) {
-        if (cacheFull) {
-            gSpriteCacheCount--;
+    {
+        uintptr_t hdrBytes = (sizeof(Sprite) + 15u) & ~(uintptr_t)15u;
+        uintptr_t framesBytes = ((uintptr_t)spriteAsset->numberOfFrames * sizeof(Gfx *) + 15u) & ~(uintptr_t)15u;
+        uintptr_t trisBytes = (uintptr_t)numTextures * sizeof(Triangle) * 2u;
+        uintptr_t dlistBytes = (uintptr_t)numTextures * sizeof(Gfx) * 4u +
+                               (uintptr_t)spriteAsset->numberOfFrames * sizeof(Gfx);
+        uintptr_t vertsBytes = (uintptr_t)numTextures * sizeof(Vertex) * 4u;
+        uintptr_t texPtrsBytes = (uintptr_t)numTextures * sizeof(TextureHeader *);
+        allocSize = (s32)(hdrBytes + framesBytes + trisBytes + dlistBytes + vertsBytes + texPtrsBytes + 32u);
+        sprite = (Sprite *) mempool_alloc(allocSize, COLOUR_TAG_MAGENTA);
+        if (sprite == NULL) {
+            if (cacheFull) {
+                gSpriteCacheCount--;
+            }
+
+            return NULL;
         }
 
-        return NULL;
+        gSpriteTriangles = (Triangle *) ((uintptr_t) sprite + hdrBytes + framesBytes);
+        gSpriteDLists = (Gfx *) ((uintptr_t) gSpriteTriangles + trisBytes);
+        gSpriteVertices = (Vertex *) ((uintptr_t) gSpriteDLists + dlistBytes);
+        sprite->textures = (TextureHeader **) ((uintptr_t) gSpriteVertices + vertsBytes);
     }
-
-    gSpriteTriangles = (Triangle *) ((uintptr_t) sprite + (uintptr_t) align16((u8 *) sizeof(Sprite)) +
-                                     (uintptr_t) align16((u8 *) (spriteAsset->numberOfFrames * 4)));
-    gSpriteDLists = (Gfx *) ((uintptr_t) gSpriteTriangles + numTextures * 0x20); // 0x20 = sizeof(Triangle) * 2
-    gSpriteVertices = (Vertex *) ((uintptr_t) gSpriteDLists + numTextures * 0x20 +
-                                  spriteAsset->numberOfFrames * sizeof(Gfx)); // 0x20 = sizeof(Gfx) * 4
-    sprite->textures = (TextureHeader **) ((uintptr_t) gSpriteVertices + numTextures * sizeof(Vertex) * 4);
 
     allocFailed = FALSE;
     for (i = 0; i < numTextures; i++) {
