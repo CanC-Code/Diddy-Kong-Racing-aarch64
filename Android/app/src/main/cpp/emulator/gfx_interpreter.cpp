@@ -6067,7 +6067,14 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 if (!dma_ptr || !bka_is_readable(dma_ptr)) {
                     dma_ptr = RDP_TranslateAddr(c.w1);
                 }
-                if (!dma_ptr || !bka_is_readable(dma_ptr)) break;
+                if (!dma_ptr || !bka_is_readable(dma_ptr)) {
+                    static int s_dmamiss = 0;
+                    if (s_dmamiss++ < 25) {
+                        __android_log_print(ANDROID_LOG_ERROR, "BKA-DMADL-MISS",
+                            "w0=%08X w1=%08X num_cmds=%u dma_ptr=%p", c.w0, c.w1, num_cmds, dma_ptr);
+                    }
+                    break;
+                }
                 const uint8_t *db = (const uint8_t*)dma_ptr;
                 size_t dma_stride = 8;
                 if (bka_is_readable((void*)(db + 31)) &&
@@ -6094,7 +6101,7 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 dl_cmds = 0;
                 zero_run = 0;
                 static int s_dmadl_log = 0;
-                if (s_dmadl_log < 12) {
+                if (s_dmadl_log < 12 || num_cmds > 2) {
                     __android_log_print(ANDROID_LOG_ERROR, "BKA-DMADUMP",
                         "addr=%08X host=%p cmds=%u stride=%zu enc=%d b0=%02X%02X%02X%02X %02X%02X%02X%02X b16=%02X%02X%02X%02X %02X%02X%02X%02X",
                         c.w1, dma_ptr, num_cmds, dma_stride, probed,
