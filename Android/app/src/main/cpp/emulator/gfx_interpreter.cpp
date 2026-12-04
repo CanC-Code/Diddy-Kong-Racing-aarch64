@@ -3657,15 +3657,18 @@ static void bka_recompute_matrices(void) {
     }
     int slot = s_dkrActiveSlot;
     if (slot < 0 || slot > 2) slot = 0;
-    for (int i = 0; i < 4; i++)
-        for (int j = 0; j < 4; j++) {
-            s_rdp.projection[i][j] = s_dkrMvpSlots[0][i][j];
-            s_rdp.modelview[i][j]  = (i == j) ? 1.0f : 0.0f;
-        }
-    if (slot == 1 || slot == 2) {
-        BKMatrix tmp;
-        Matrix_Multiply(tmp, s_dkrMvpSlots[1], s_dkrMvpSlots[2]);
-        memcpy(s_rdp.modelview, tmp, sizeof(BKMatrix));
+    if (s_dkrBillboard && slot == 2) {
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++) {
+                s_rdp.modelview[i][j]  = s_dkrMvpSlots[2][i][j];
+                s_rdp.projection[i][j] = s_dkrMvpSlots[0][i][j];
+            }
+    } else {
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++) {
+                s_rdp.projection[i][j] = s_dkrMvpSlots[slot][i][j];
+                s_rdp.modelview[i][j]  = (i == j) ? 1.0f : 0.0f;
+            }
     }
 }
 
