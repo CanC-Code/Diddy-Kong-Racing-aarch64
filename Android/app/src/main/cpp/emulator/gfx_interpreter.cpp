@@ -70,6 +70,9 @@ extern "C" { volatile int g_bka_fb_dirty = 0; }
  * Cmd_MoveWord/Cmd_Mtx keep synced to s_dkrMvpSlots[s_dkrActiveSlot]. */
 static BKMatrix s_dkrMvpSlots[3];
 static int s_dkrActiveSlot = 0;
+static bool s_dkrBillboard = false;
+static float s_dkrBbClip[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+static bool s_dkrBbHasAnchor = false;
 static uint32_t s_dkrVtxWritePtr = 0;
 int g_bka_last_tri2_count = 0;   /* Fix DD: total TRI2 calls, monotonic */
 static int g_mtx_flag_hist[256] = {0};
@@ -1248,6 +1251,20 @@ static void TransformVertex(const BKVertex* v, float* sx, float* sy, float* sz =
     // Apply projection — use locals to avoid aliasing input/output
     float px, py, pz, pw;
     Matrix_MultVec(s_rdp.projection, ox, oy, oz, ow, &px, &py, &pz, &pw);
+    if (s_dkrBillboard && s_dkrActiveSlot == 2) {
+        if (!s_dkrBbHasAnchor) {
+            s_dkrBbClip[0] = px;
+            s_dkrBbClip[1] = py;
+            s_dkrBbClip[2] = pz;
+            s_dkrBbClip[3] = pw;
+            s_dkrBbHasAnchor = true;
+        } else {
+            px += s_dkrBbClip[0];
+            py += s_dkrBbClip[1];
+            pz += s_dkrBbClip[2];
+            pw += s_dkrBbClip[3];
+        }
+    }
     ox = px; oy = py; oz = pz; ow = pw;
 
     {
@@ -3367,6 +3384,29 @@ static void Cmd_MoveWord(GfxCommand cmd) {
         __android_log_print(ANDROID_LOG_ERROR, "BKA-MOVEWORD",
             "op=0x%02X idx=0x%02X off=0x%04X data=0x%08X",
             op, index, offset, data); }
+
+    if (index == 0x00 && (offset & 0x3FF) == 0x0002) {
+        s_dkrBillboard = (data != 0);
+        if (!s_dkrBillboard) s_dkrBbHasAnchor = false;
+        static int _bb0 = 0; if (_bb0++ < 20)
+            __android_log_print(ANDROID_LOG_ERROR, "BKA-DKRBB",
+                "G_MW_BILLBOARD=%d", (int)s_dkrBillboard);
+        return;
+    }
+    if (index == 0x00 && (offset & 0x3FF) == 0x000A) {
+        int slot = (int)((data >> 6) & 0x03);
+        if (slot > 2) slot = (int)(data & 0x03);
+        if (slot >= 0 && slot <= 2) {
+            s_dkrActiveSlot = slot;
+            if (slot == 2) s_dkrBbHasAnchor = false;
+            extern void bka_recompute_matrices(void);
+            bka_recompute_matrices();
+            static int _ms0 = 0; if (_ms0++ < 20)
+                __android_log_print(ANDROID_LOG_ERROR, "BKA-DKRMS",
+                    "G_MW_MVPMATRIX data=0x%08X -> slot=%d", data, slot);
+        }
+        return;
+    }
 
     static int mw_log = 0;
     if (1) {
@@ -5660,7 +5700,6 @@ if (!g_walker_recover_installed) {
             case 0xE6:
             case 0xE1:
             case 0xF1:
-            case 0x02:
             case 0xDA:            case 0xBE:
             case 0xBA:
             case 0xB9:
@@ -5979,6 +6018,16 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 else if (opcode == 0xC4) Cmd_Tri2_F3DEX2(c);
                 else if (opcode == 0x34) Cmd_Tri1_F3DEX2(c);
                 break;
+            case 0x02: {
+                int slot = (int)((c.w0 >> 16) & 0x03);
+                if (slot > 2) slot = (int)(c.w1 & 0x03);
+                if (slot >= 0 && slot <= 2) {
+                    s_dkrActiveSlot = slot;
+                    if (slot == 2) s_dkrBbHasAnchor = false;
+                    bka_recompute_matrices();
+                }
+                break;
+            }
             case 0x03: Cmd_MoveMem(c); break;
             case 0x07: {
                 /* F3DDKR G_DMADL (gDkrDmaDisplayList):
