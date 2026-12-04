@@ -5139,7 +5139,7 @@ if (!g_walker_recover_installed) {
     struct { uint8_t* ptr; uint32_t w0, w1; uint8_t op; int enc; size_t stride; int depth; } s_lastcmds[32];
     int s_lastcmd_idx = 0;
     memset(s_lastcmds, 0, sizeof(s_lastcmds));
-    while (cur + current_stride <= cur_end) {
+    while ((cur + current_stride <= cur_end) || (depth > 0 && stack_dmadl_end[depth] != nullptr)) {
         if (++total > MAX_TOTAL_CMDS) {
             __android_log_print(ANDROID_LOG_ERROR, "BKA_GFX",
                 "runaway display list: exceeded %u total commands", (unsigned)MAX_TOTAL_CMDS);
@@ -6407,7 +6407,10 @@ __android_log_print(ANDROID_LOG_ERROR, "BKA_GFX",
                 /* Fix L: per-sub-DL stride detection via multi-slot sampler. */
                 {
                     const uint8_t* _p = (const uint8_t*)dl_ptr;
-                    current_stride = 8;   /* Fix Y2: sub-DL is 8-byte packed, no payload */
+                    current_stride = (_p[8]==0 && _p[9]==0 && _p[10]==0 && _p[11]==0 &&
+                                      _p[12]==0 && _p[13]==0 && _p[14]==0 && _p[15]==0 &&
+                                      _p[24]==0 && _p[25]==0 && _p[26]==0 && _p[27]==0 &&
+                                      _p[28]==0 && _p[29]==0 && _p[30]==0 && _p[31]==0) ? 16 : 8;
                     static int s_jlog = 0;
                     if (s_jlog++ < 40) {
                         __android_log_print(ANDROID_LOG_ERROR, "BKA-STRIDE",
@@ -6496,13 +6499,13 @@ __android_log_print(ANDROID_LOG_ERROR, "BKA_GFX",
                     LOGV(
                         "G_ENDDL after pop: depth=%d cur=%p cur_end=%p",
                         depth, cur, cur_end);
+                    continue;
                 } else {
                     /* Top-level ENDDL — this RSP task's DL is finished. */
                     LOGV("G_ENDDL top-level, vertices=%d",
                          s_rdp.dmemVertexCount);
                     return;
                 }
-                break;
 
             case 0xDF:
                 if (depth > 0) {

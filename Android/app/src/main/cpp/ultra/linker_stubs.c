@@ -26,7 +26,11 @@ s32  alCSPGetTempo(void *seqp) { return 0; }
 
 // OS
 void osInitialize(void) {}
-u64  osGetTime(void) { return 0; }
+u64  osGetTime(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ((u64)ts.tv_sec * 46875000ULL) + ((u64)ts.tv_nsec * 46875ULL / 1000000ULL);
+}
 u32  osViClock(void) { return 0; }
 #define BKA_ADDR_MAP_SIZE 8192
 static uint32_t s_bka_addr_key[BKA_ADDR_MAP_SIZE];
