@@ -1,3 +1,4 @@
+#include <time.h>
 /* linker_stubs.c — provides symbols for N64 functions without including
  * any N64 headers, avoiding type conflicts. All functions are weak stubs
  * using generic pointer types. */
