@@ -3519,16 +3519,17 @@ static void Cmd_MoveWord(GfxCommand cmd) {
 
     if (index == 0x0A) {  // G_MW_MVPMATRIX — DKR: select active MVP slot
         int sel = (data >> 6) & 0x03;
-        s_dkrActiveSlot = sel;
-        for (int _i = 0; _i < 4; _i++) for (int _j = 0; _j < 4; _j++) {
-            s_rdp.modelview[_i][_j]  = (_i == _j) ? 1.0f : 0.0f;
-            s_rdp.projection[_i][_j] = s_dkrMvpSlots[sel][_i][_j];
+        if (sel > 2) sel = (int)(data & 0x03);
+        if (sel >= 0 && sel <= 2) {
+            s_dkrActiveSlot = sel;
+            if (sel == 2) s_dkrBbHasAnchor = false;
+            bka_recompute_matrices();
+            static int _sel = 0; if (_sel++ < 20)
+                __android_log_print(ANDROID_LOG_ERROR, "BKA-SELMAT",
+                    "active=%d mvp00=%.4f mvp11=%.4f mvp22=%.4f mvp32=%.2f",
+                    sel, s_dkrMvpSlots[sel][0][0], s_dkrMvpSlots[sel][1][1],
+                    s_dkrMvpSlots[sel][2][2], s_dkrMvpSlots[sel][3][2]);
         }
-        static int _sel = 0; if (_sel++ < 20)
-            __android_log_print(ANDROID_LOG_ERROR, "BKA-SELMAT",
-                "active=%d mvp00=%.4f mvp11=%.4f mvp22=%.4f mvp32=%.2f",
-                sel, s_dkrMvpSlots[sel][0][0], s_dkrMvpSlots[sel][1][1],
-                s_dkrMvpSlots[sel][2][2], s_dkrMvpSlots[sel][3][2]);
         return;
     }
     if (index == 0x0C) { // G_MW_POPMTX (F3DEX1 gSPPopMatrix)
@@ -3658,9 +3659,14 @@ static void bka_recompute_matrices(void) {
     if (slot < 0 || slot > 2) slot = 0;
     for (int i = 0; i < 4; i++)
         for (int j = 0; j < 4; j++) {
+            s_rdp.projection[i][j] = s_dkrMvpSlots[0][i][j];
             s_rdp.modelview[i][j]  = (i == j) ? 1.0f : 0.0f;
-            s_rdp.projection[i][j] = s_dkrMvpSlots[slot][i][j];
         }
+    if (slot == 1 || slot == 2) {
+        BKMatrix tmp;
+        Matrix_Multiply(tmp, s_dkrMvpSlots[1], s_dkrMvpSlots[2]);
+        memcpy(s_rdp.modelview, tmp, sizeof(BKMatrix));
+    }
 }
 
 // F3DEX (non-2) matrix flag bits — Banjo-Kazooie
@@ -3771,10 +3777,12 @@ static void Cmd_Mtx(GfxCommand cmd) {
                     return false;
                 const uint32_t* w = (const uint32_t*)p;
                 int ff_words = 0;
+                uint32_t any_w = 0;
                 for (int k = 0; k < 16; k++) {
+                    any_w |= w[k];
                     if (w[k] == 0xFFFFFFFFu) ff_words++;
                 }
-                if (ff_words >= 4) return false;
+                if (any_w == 0 || ff_words >= 4) return false;
                 Matrix_LoadFromN64(out_m, p);
                 float nz = 0.0f;
                 for (int mi = 0; mi < 4; mi++)
