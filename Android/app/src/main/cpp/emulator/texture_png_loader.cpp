@@ -257,10 +257,9 @@ static TextureHeader* get_dummy_texture() {
             uint32_t* _cw = (uint32_t*)cmd;
             _cw[0] = 0xB8000000u;  /* gSPEndDisplayList */
             _cw[1] = 0;
-            s_dummy->cmd = (Gfx*)(0x80000000u |
-                (uint32_t)((uintptr_t)cmd - (uintptr_t)gN64_RDRAM));
+            s_dummy->cmd_phys = (uint32_t)((uintptr_t)cmd - (uintptr_t)gN64_RDRAM);
             __android_log_print(ANDROID_LOG_ERROR, "BKA-DUMMYTEX",
-                "dummy 8x8 %p cmd=%p (r128 enddl-only)", (void*)s_dummy, (void*)s_dummy->cmd);
+                "dummy 8x8 %p cmd_phys=0x%08X (r128 enddl-only)", (void*)s_dummy, s_dummy->cmd_phys);
         } else {
             __android_log_print(ANDROID_LOG_ERROR, "BKA-DUMMYTEX",
                 "dummy 8x8 %p cmd=NULL (alloc fail)", (void*)s_dummy);
@@ -332,7 +331,7 @@ static TextureHeader* load_png_texture(uint32_t id,
 
             // Set cmd to K0 pointer so the emulator's walker can find it
             uintptr_t phys_cmd = (uintptr_t)cmd - (uintptr_t)gN64_RDRAM;
-            header->cmd = (Gfx*)(0x80000000u | (uint32_t)phys_cmd);
+            header->cmd_phys = (uint32_t)phys_cmd;
         }
     }
     for (int i = 0; i < w * h; ++i) {
