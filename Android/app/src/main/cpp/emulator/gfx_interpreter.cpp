@@ -5984,7 +5984,7 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 const uint8_t *db = (const uint8_t*)dma_ptr;
                 size_t dma_stride = (db[8]==0 && db[9]==0 && db[10]==0 && db[11]==0 &&
                                      db[12]==0 && db[13]==0 && db[14]==0 && db[15]==0) ? 16 : 8;
-                int probed = bka_probe_dl_encoding(db);
+                int probed = bka_probe_dl_encoding((uint8_t*)dma_ptr);
                 if (probed == 0) probed = (cur_dl_enc != 0) ? cur_dl_enc : 1;
                 stack[depth].ptr = cur + current_stride;
                 stack[depth].end = cur_end;
