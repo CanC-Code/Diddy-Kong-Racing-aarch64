@@ -388,6 +388,10 @@ void fb_swap(void) {
              * Original placement was inside `if (s_swap < 12 || % 60 == 0)` so
              * dirty stayed 1 forever after swap 12. */
             g_bka_fb_dirty = 0;
+            {
+                extern volatile uint32_t g_bka_frame_gen;
+                g_bka_frame_gen++;
+            }
         }
     }
 #endif
