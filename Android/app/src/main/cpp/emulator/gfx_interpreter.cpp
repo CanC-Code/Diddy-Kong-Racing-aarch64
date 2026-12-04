@@ -1002,20 +1002,23 @@ static void RasterizeTriangle(
             
             for (int x = ilx; x < irx; x++) {
                 // Flat shading - use average color
-                uint8_t r = (uint8_t)(((int)r0 + r1 + r2) / 3);
-                uint8_t g = (uint8_t)(((int)g0 + g1 + g2) / 3);
-                uint8_t b = (uint8_t)(((int)b0 + b1 + b2) / 3);
+                float fx = (float)x + 0.5f;
+                float fy = (float)y + 0.5f;
+                float bw0 = ((x1-fx)*(y2-fy) - (x2-fx)*(y1-fy)) * t_invArea;
+                float bw1 = ((x2-fx)*(y0-fy) - (x0-fx)*(y2-fy)) * t_invArea;
+                float bw2 = 1.0f - bw0 - bw1;
+                int _ri = (int)(bw0*(float)r0 + bw1*(float)r1 + bw2*(float)r2);
+                int _gi = (int)(bw0*(float)g0 + bw1*(float)g1 + bw2*(float)g2);
+                int _bi = (int)(bw0*(float)b0 + bw1*(float)b1 + bw2*(float)b2);
+                uint8_t r = (uint8_t)(_ri < 0 ? 0 : (_ri > 255 ? 255 : _ri));
+                uint8_t g = (uint8_t)(_gi < 0 ? 0 : (_gi > 255 ? 255 : _gi));
+                uint8_t b = (uint8_t)(_bi < 0 ? 0 : (_bi > 255 ? 255 : _bi));
                 if (s_rdp.textureEnabled) {
                     uint8_t tex[4] = {255,255,255,255};
-                    float fx = (float)x + 0.5f;
-                    float fy = (float)y + 0.5f;
-                    float bw0 = ((x1-fx)*(y2-fy) - (x2-fx)*(y1-fy)) * t_invArea;
-                    float bw1 = ((x2-fx)*(y0-fy) - (x0-fx)*(y2-fy)) * t_invArea;
-                    float bw2 = 1.0f - bw0 - bw1;
                     int32_t uu = (int32_t)(bw0*(float)s0 + bw1*(float)s1 + bw2*(float)s2);
                     int32_t vv = (int32_t)(bw0*(float)t0 + bw1*(float)t1 + bw2*(float)t2);
-                    int _uv_bad = (uu < 0 || uu >= 4096 || vv < 0 || vv >= 4096);
-                    uint32_t uuc = _uv_bad ? 0u : (uint32_t)uu;
+                    int _uv_bad = (uu < -1024 || uu >= 32768 || vv < -1024 || vv >= 32768);
+                    uint32_t uuc = (uu < 0) ? 0u : (uint32_t)uu;
                     uint32_t vvc = (vv < 0) ? 0u : (uint32_t)vv;
                     { static int s_uv = 0; if (s_uv++ < 30)
                         __android_log_print(ANDROID_LOG_ERROR, "BKA-RAST",
@@ -1039,6 +1042,7 @@ static void RasterizeTriangle(
                         __android_log_print(ANDROID_LOG_ERROR, "BKA-RAST",
                             "TEXFETCH #%d tile=%d texel=%02X%02X%02X%02X vtxin=(%d,%d,%d)",
                             s_tx, s_rdp.activeTile, tex[0], tex[1], tex[2], tex[3], r, g, b); }
+                    if (!_uv_bad && tex[3] < 128) continue;
                     r = (uint8_t)(((int)r * tex[0]) / 255);
                     g = (uint8_t)(((int)g * tex[1]) / 255);
                     b = (uint8_t)(((int)b * tex[2]) / 255);
@@ -1078,20 +1082,23 @@ static void RasterizeTriangle(
             if (ilx < 0) ilx = 0; if (irx > FB_WIDTH) irx = FB_WIDTH;
             
             for (int x = ilx; x < irx; x++) {
-                uint8_t r = (uint8_t)(((int)r0 + r1 + r2) / 3);
-                uint8_t g = (uint8_t)(((int)g0 + g1 + g2) / 3);
-                uint8_t b = (uint8_t)(((int)b0 + b1 + b2) / 3);
+                float fx = (float)x + 0.5f;
+                float fy = (float)y + 0.5f;
+                float bw0 = ((x1-fx)*(y2-fy) - (x2-fx)*(y1-fy)) * t_invArea;
+                float bw1 = ((x2-fx)*(y0-fy) - (x0-fx)*(y2-fy)) * t_invArea;
+                float bw2 = 1.0f - bw0 - bw1;
+                int _ri = (int)(bw0*(float)r0 + bw1*(float)r1 + bw2*(float)r2);
+                int _gi = (int)(bw0*(float)g0 + bw1*(float)g1 + bw2*(float)g2);
+                int _bi = (int)(bw0*(float)b0 + bw1*(float)b1 + bw2*(float)b2);
+                uint8_t r = (uint8_t)(_ri < 0 ? 0 : (_ri > 255 ? 255 : _ri));
+                uint8_t g = (uint8_t)(_gi < 0 ? 0 : (_gi > 255 ? 255 : _gi));
+                uint8_t b = (uint8_t)(_bi < 0 ? 0 : (_bi > 255 ? 255 : _bi));
                 if (s_rdp.textureEnabled) {
                     uint8_t tex[4] = {255,255,255,255};
-                    float fx = (float)x + 0.5f;
-                    float fy = (float)y + 0.5f;
-                    float bw0 = ((x1-fx)*(y2-fy) - (x2-fx)*(y1-fy)) * t_invArea;
-                    float bw1 = ((x2-fx)*(y0-fy) - (x0-fx)*(y2-fy)) * t_invArea;
-                    float bw2 = 1.0f - bw0 - bw1;
                     int32_t uu = (int32_t)(bw0*(float)s0 + bw1*(float)s1 + bw2*(float)s2);
                     int32_t vv = (int32_t)(bw0*(float)t0 + bw1*(float)t1 + bw2*(float)t2);
-                    int _uv_bad = (uu < 0 || uu >= 4096 || vv < 0 || vv >= 4096);
-                    uint32_t uuc = _uv_bad ? 0u : (uint32_t)uu;
+                    int _uv_bad = (uu < -1024 || uu >= 32768 || vv < -1024 || vv >= 32768);
+                    uint32_t uuc = (uu < 0) ? 0u : (uint32_t)uu;
                     uint32_t vvc = (vv < 0) ? 0u : (uint32_t)vv;
                     { static int _uvsk = 0; if (_uv_bad && _uvsk++ < 10) __android_log_print(ANDROID_LOG_ERROR, "BKA-UVSKIP", "uu=%d vv=%d (multiply skipped)", uu, vv); }
                     if (!_uv_bad) RDP_FetchTexel(s_rdp.activeTile, uuc, vvc, tex);
@@ -1099,6 +1106,7 @@ static void RasterizeTriangle(
                         __android_log_print(ANDROID_LOG_ERROR, "BKA-RAST",
                             "TEXFETCH #%d tile=%d texel=%02X%02X%02X%02X vtxin=(%d,%d,%d)",
                             s_tx, s_rdp.activeTile, tex[0], tex[1], tex[2], tex[3], r, g, b); }
+                    if (!_uv_bad && tex[3] < 128) continue;
                     r = (uint8_t)(((int)r * tex[0]) / 255);
                     g = (uint8_t)(((int)g * tex[1]) / 255);
                     b = (uint8_t)(((int)b * tex[2]) / 255);
@@ -2791,13 +2799,19 @@ static void Cmd_Polygon(GfxCommand cmd) {
         }
 
 
+        int16_t uv0u = (int16_t)__builtin_bswap16((uint16_t)tri->uv0u);
+        int16_t uv0v = (int16_t)__builtin_bswap16((uint16_t)tri->uv0v);
+        int16_t uv1u = (int16_t)__builtin_bswap16((uint16_t)tri->uv1u);
+        int16_t uv1v = (int16_t)__builtin_bswap16((uint16_t)tri->uv1v);
+        int16_t uv2u = (int16_t)__builtin_bswap16((uint16_t)tri->uv2u);
+        int16_t uv2v = (int16_t)__builtin_bswap16((uint16_t)tri->uv2v);
         RasterizeTriangle(sx0, sy0, sx1, sy1, sx2, sy2,
             v0->r, v0->g, v0->b, v0->a,
             v1->r, v1->g, v1->b, v1->a,
             v2->r, v2->g, v2->b, v2->a,
-            tri->uv0u, tri->uv0v,
-            tri->uv1u, tri->uv1v,
-            tri->uv2u, tri->uv2v,
+            uv0u, uv0v,
+            uv1u, uv1v,
+            uv2u, uv2v,
             sz0, sz1, sz2);
     }
 
@@ -5660,10 +5674,10 @@ if (!g_walker_recover_installed) {
             
 case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG_ERROR, "BKA-TILEOP", "F5 SetTile w0=%08X w1=%08X", c.w0, c.w1); Cmd_SetTile(c); break; }
             case 0xF0: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG_ERROR, "BKA-TILEOP", "F0 LoadTLUT cur=%p stride=%zu depth=%d enc=%d w0=%08X w1=%08X", (void*)cur, current_stride, depth, cur_dl_enc, c.w0, c.w1); Cmd_LoadTLUT(c); break; }
-            case 0xF2: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG_ERROR, "BKA-TILEOP", "F2 LoadTile w0=%08X w1=%08X", c.w0, c.w1); /* ARM64 port 2026-10-13: F2 is LoadTile, not SetTileSize */ Cmd_LoadTile(c); break; }
+            case 0xF2: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG_ERROR, "BKA-TILEOP", "F2 SetTileSize w0=%08X w1=%08X", c.w0, c.w1); Cmd_SetTileSize(c); break; }
             case 0xFD: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG_ERROR, "BKA-TILEOP", "FD SetTImg cur=%p stride=%zu depth=%d enc=%d w0=%08X w1=%08X", (void*)cur, current_stride, depth, cur_dl_enc, c.w0, c.w1); Cmd_SetTImg(c); break; }
             case 0xF3: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG_ERROR, "BKA-TILEOP", "F3 LoadBlock w0=%08X w1=%08X", c.w0, c.w1); Cmd_LoadBlock(c); break; }
-            case 0xF4: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG_ERROR, "BKA-TILEOP", "F4 SetTileSize w0=%08X w1=%08X", c.w0, c.w1); /* ARM64 port 2026-10-13: F4 is SetTileSize in F3DEX1 */ Cmd_SetTileSize(c); break; }
+            case 0xF4: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG_ERROR, "BKA-TILEOP", "F4 LoadTile w0=%08X w1=%08X", c.w0, c.w1); Cmd_LoadTile(c); break; }
             case 0xF6: Cmd_FillRect(c); break;
             case 0x51: /* DISABLED - old Rare SetTextureImage (0x07 not used by game) */ {
                 /* PORT: opcode 0x07 = Rare SetTextureImage (fires 1:1 with
@@ -6001,7 +6015,8 @@ case 0xF5: { static int s_op=0; if (s_op++<4000) __android_log_print(ANDROID_LOG
                 dl_cmds = 0;
                 zero_run = 0;
                 static int s_dmadl_log = 0;
-                if (s_dmadl_log++ < 25) {
+                if (s_dmadl_log < 25 || (num_cmds > 2 && s_dmadl_log < 60)) {
+                    s_dmadl_log++;
                     __android_log_print(ANDROID_LOG_ERROR, "BKA-DMADL",
                         "G_DMADL depth=%d addr=0x%08X host=%p cmds=%u stride=%zu enc=%d",
                         depth, c.w1, dma_ptr, num_cmds, dma_stride, cur_dl_enc);
