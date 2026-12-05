@@ -203,6 +203,7 @@ static inline uint16_t rgba8_to_n64(uint8_t r, uint8_t g, uint8_t b, uint8_t a) 
     return ((r >> 3) << 11) | ((g >> 3) << 6) | ((b >> 3) << 1) | (a >= 128 ? 1 : 0);
 }
 
+extern "C" uint32_t bka_tex_set_cmd_raw(void *ptr);
 extern uint8_t* gN64_RDRAM;
 uint32_t g_png_rdram_start = 0x00800000;  /* 8MB — inside 16MB RDRAM */
 uint32_t g_png_rdram_end   = 0x00800000;
@@ -257,7 +258,7 @@ static TextureHeader* get_dummy_texture() {
             uint32_t* _cw = (uint32_t*)cmd;
             _cw[0] = 0xB8000000u;  /* gSPEndDisplayList */
             _cw[1] = 0;
-            s_dummy->cmd_phys = (uint32_t)((uintptr_t)cmd - (uintptr_t)gN64_RDRAM);
+            s_dummy->cmd_phys = bka_tex_set_cmd_raw(cmd);
             __android_log_print(ANDROID_LOG_ERROR, "BKA-DUMMYTEX",
                 "dummy 8x8 %p cmd_phys=0x%08X (r128 enddl-only)", (void*)s_dummy, s_dummy->cmd_phys);
         } else {
@@ -301,37 +302,35 @@ static TextureHeader* load_png_texture(uint32_t id,
     // The game relies on header->cmd to copy pixels from RDRAM to TMEM.
     // Since we bypass the ROM, we must construct this list manually.
     // Build display list via raw uint32_t writes — works regardless of Gfx struct field names.
-    // Standard N64 Gfx = 8 bytes (w0, w1). We assume sizeof(Gfx) == 8, which is universal.
-    if (sizeof(Gfx) == 8) {
-        Gfx* cmd = (Gfx*)bka_rdram_alloc(5 * sizeof(Gfx));
-        if (cmd) {
-            uint32_t* cw = (uint32_t*)cmd;
-            uintptr_t phys_px = (uintptr_t)pixels - (uintptr_t)gN64_RDRAM;
-            uint32_t pixel_addr = (uint32_t)phys_px;  // physical (PNG range)
+    // Build 5-command packed N64 Gfx upload list (5 x 8 bytes = 40 bytes)
+    {
+        uint32_t* cw = (uint32_t*)bka_rdram_alloc(5 * 8);
+        if (cw) {
+            uint32_t pixel_addr = bka_tex_set_cmd_raw(pixels);
+            uint32_t line_words = (uint32_t)((w * 2 + 7) / 8);
+            uint32_t lr_st = (((uint32_t)(w - 1) << 2) << 12) | ((uint32_t)(h - 1) << 2);
 
-            // G_SETTIMG (0xFD): SetTextureImage
-            cw[0] = (0xFDu << 24) | (0u << 21) | (2u << 19) | (w - 1);
+            // 1. G_SETTIMG (0xFD): RGBA (0), 16b (2), width = w - 1
+            cw[0] = (0xFDu << 24) | (0u << 21) | (2u << 19) | (uint32_t)(w - 1);
             cw[1] = pixel_addr;
 
-            // G_SETTILE (0xF5): SetTile — RGBA, 16b, line=w*2
-            cw[2] = (0xF5u << 24) | (0u << 21) | (2u << 19) | ((uint32_t)((w * 2 + 7) / 8) << 9) | 0u;
+            // 2. G_SETTILE (0xF5): RGBA (0), 16b (2), line, tmem=0, tile=0
+            cw[2] = (0xF5u << 24) | (0u << 21) | (2u << 19) | (line_words << 9) | 0u;
             cw[3] = 0;
 
-            // G_SETTILESIZE (0xF4): SetTileSize
+            // 3. G_LOADTILE (0xF4): tile=0, uls=0, ult=0, lrs=(w-1)<<2, lrt=(h-1)<<2
             cw[4] = (0xF4u << 24) | (0u << 12) | 0u;
-            cw[5] = ((uint32_t)(w - 1) << 12) | (uint32_t)(h - 1);
+            cw[5] = lr_st;
 
-            // G_LOADTILE (0xB2): LoadTile (not LoadBlock — LoadTile uses tile dims)
-            cw[6] = (0xB2u << 24) | (0u << 12) | 0u;
-            cw[7] = ((uint32_t)(w - 1) << 12) | (uint32_t)(h - 1);
+            // 4. G_SETTILESIZE (0xF2): tile=0, uls=0, ult=0, lrs=(w-1)<<2, lrt=(h-1)<<2
+            cw[6] = (0xF2u << 24) | (0u << 12) | 0u;
+            cw[7] = lr_st;
 
-            // G_ENDDL (0xB8)
+            // 5. G_ENDDL (0xB8)
             cw[8] = (0xB8u << 24);
             cw[9] = 0;
 
-            // Set cmd to K0 pointer so the emulator's walker can find it
-            uintptr_t phys_cmd = (uintptr_t)cmd - (uintptr_t)gN64_RDRAM;
-            header->cmd_phys = (uint32_t)phys_cmd;
+            header->cmd_phys = bka_tex_set_cmd_raw(cw);
         }
     }
     for (int i = 0; i < w * h; ++i) {
